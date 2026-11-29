@@ -11,14 +11,14 @@ export type Database = {
     Tables: {
       hospital_settings: {
         Row: {
-          user_id: string;
+          user_id: string | null;
           hospital_name: string;
           username: string;
           logo_data_url: string;
           updated_at: string;
         };
         Insert: {
-          user_id: string;
+          user_id?: string | null;
           hospital_name: string;
           username: string;
           logo_data_url?: string;
@@ -35,7 +35,7 @@ export type Database = {
       patients: {
         Row: {
           id: string;
-          owner_id: string;
+          owner_id: string | null;
           name: string;
           age: number;
           gender: string;
@@ -52,7 +52,7 @@ export type Database = {
         };
         Insert: {
           id: string;
-          owner_id: string;
+          owner_id?: string | null;
           name: string;
           age: number;
           gender: string;
@@ -86,7 +86,7 @@ export type Database = {
       lab_orders: {
         Row: {
           invoice: string;
-          owner_id: string;
+          owner_id: string | null;
           date: string;
           patient: string;
           phone: string;
@@ -99,7 +99,7 @@ export type Database = {
         };
         Insert: {
           invoice: string;
-          owner_id: string;
+          owner_id?: string | null;
           date: string;
           patient: string;
           phone: string;
@@ -125,7 +125,7 @@ export type Database = {
       appointments: {
         Row: {
           id: string;
-          owner_id: string;
+          owner_id: string | null;
           patient_name: string;
           phone: string;
           age_years: number;
