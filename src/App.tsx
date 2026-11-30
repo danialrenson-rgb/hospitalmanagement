@@ -15,6 +15,7 @@ import type { Json } from "./database.types";
 import {
   checkDatabaseConnection, getHospitalSettings, getWorkspaceRecords, postDatabaseAction,
 } from "./supabase";
+import type { SavedAppointment } from "./supabase";
 
 type Page = "Dashboard" | "Take New Appointment" | "Take Lab Order" | "Lab Order Records" | "Prescription" | "App Users" | "Master Data" | "Database Status" | "Patients & EMR" | "Doctor Scheduling" | "IPD & Bed Management" | "Billing & Invoicing" | "Pharmacy & Inventory" | "Reports & Analytics" | "Emergency & Casualty" | "Radiology & Imaging" | "Operation Theatre" | "Nurse Station" | "Blood Bank" | "Ambulance & Transport" | "HR & Payroll" | "Accounts & Finance" | "Notifications" | "Patient Portal" | "Queue Display" | "Audit & Security" | "Branches & Languages";
 type LabStatus = "Pending" | "Sample Collected" | "Completed";
@@ -309,7 +310,7 @@ function HospitalWorkspace() {
     setAppointmentSaving(true);
     setRecordsError("");
     try {
-      const data = await postDatabaseAction<AppointmentRecord & { patient_name: string; age_years: number; age_months: number; age_days: number; visit_date: string; consultation_type: string }>(
+      const data = await postDatabaseAction<SavedAppointment>(
         "create-appointment",
         { appointment },
       );
@@ -412,7 +413,7 @@ function HospitalWorkspace() {
             })}
           </div>
         </nav>
-        <div className="sidebar-security"><ShieldCheck size={17} /><span><b>Connected workspace</b><small>Supabase data enabled</small></span><i /></div>
+        <div className="sidebar-security"><ShieldCheck size={17} /><span><b>Protected workspace</b><small>Vercel access required</small></span><i /></div>
       </aside>
 
       <div className="app-workspace">
@@ -504,11 +505,11 @@ function DatabaseStatusPage() {
         <div><h3>{statusLabel}</h3><p>{checking ? "Sending a safe connection check to Supabase…" : result?.message}</p></div>
       </div>
       <div className="database-status-details">
-        <div><Database size={17} /><span><b>Service</b><small>Supabase Auth API</small></span></div>
-        <div><ShieldCheck size={17} /><span><b>Data access</b><small>Database tables and patient records are not checked.</small></span></div>
+        <div><Database size={17} /><span><b>Service</b><small>Protected Supabase API</small></span></div>
+        <div><ShieldCheck size={17} /><span><b>Data access</b><small>Server credentials and patient table access are checked.</small></span></div>
         {checkedAt && <div><RefreshCw size={17} /><span><b>Last checked</b><small>{checkedAt.toLocaleTimeString()}</small></span></div>}
       </div>
-      <p className="database-status-note">This check confirms the Supabase API is reachable; it does not verify database tables. If table access fails, the affected page displays the database error.</p>
+      <p className="database-status-note">This check verifies the protected API can access the patient table without returning patient records. Vercel Deployment Protection must remain enabled for all deployments.</p>
     </section>
   </div>;
 }

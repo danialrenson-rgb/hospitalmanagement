@@ -9,6 +9,7 @@ export type WorkspaceRecords = {
 };
 
 export type HospitalSettingsRecord = Tables["hospital_settings"]["Row"];
+export type SavedAppointment = Tables["appointments"]["Row"];
 
 export type DatabaseConnectionResult =
   | { status: "connected"; message: string }
