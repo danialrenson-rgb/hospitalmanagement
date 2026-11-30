@@ -18,7 +18,15 @@ Run the frontend locally:
 npm.cmd run dev
 ```
 
-The Vite dev server serves the UI only. The protected data API runs as a Vercel Function; use `npx vercel dev` for local end-to-end testing after linking the Vercel project. Keep the local server bound to your machine and never expose a server-role key through a `VITE_` variable.
+The Vite dev server serves the UI only. The protected data API runs as a Vercel Function. For local end-to-end testing, link the project and pull its environment, then use Vercel's dev server:
+
+```powershell
+npx vercel link
+npx vercel env pull .env.local
+npx vercel dev
+```
+
+Keep the local server bound to your machine and never expose a server-role key through a `VITE_` variable.
 
 Create and preview a production build:
 
