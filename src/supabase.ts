@@ -20,13 +20,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-async function requestApi<T>(action: string, payload?: unknown): Promise<T> {
+async function requestApi<T>(action: string, payload?: Record<string, unknown>): Promise<T> {
   const response = await fetch(`/api/data?action=${encodeURIComponent(action)}`, {
     method: payload === undefined ? "GET" : "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: payload === undefined ? undefined : { "Content-Type": "application/json" },
-    body: payload === undefined ? undefined : JSON.stringify(payload),
+    body: payload === undefined ? undefined : JSON.stringify({ ...payload, action }),
   });
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -53,7 +53,7 @@ export function getHospitalSettings() {
   return requestApi<HospitalSettingsRecord | null>("settings");
 }
 
-export function postDatabaseAction<T>(action: string, payload: unknown) {
+export function postDatabaseAction<T>(action: string, payload: Record<string, unknown>) {
   return requestApi<T>(action, payload);
 }
 
