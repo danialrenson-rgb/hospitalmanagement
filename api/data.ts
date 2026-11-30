@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../src/database.types";
 
@@ -8,6 +9,7 @@ const jsonHeaders = {
   "Content-Type": "application/json; charset=utf-8",
   "X-Content-Type-Options": "nosniff",
 };
+const SERVER_OWNER_ID = "00000000-0000-0000-0000-000000000000";
 
 function respond(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
@@ -19,6 +21,18 @@ function apiError(status: number, message: string): ApiError {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isServerKey(value: string): boolean {
+  if (value.startsWith("sb_secret_")) return true;
+  const payload = value.split(".")[1];
+  if (!payload) return false;
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return isRecord(claims) && claims.role === "service_role";
+  } catch {
+    return false;
+  }
 }
 
 function requiredString(
@@ -55,7 +69,7 @@ function getSupabaseClient() {
   if (!url || !serviceKey) {
     throw apiError(503, "Server-side Supabase credentials are not configured.");
   }
-  if (serviceKey.startsWith("sb_publishable_")) {
+  if (!isServerKey(serviceKey)) {
     throw apiError(503, "A server-only Supabase service key is required.");
   }
   return createClient<Database>(url, serviceKey, {
@@ -104,7 +118,7 @@ function validateLabItems(value: unknown): value is Json {
   );
 }
 
-function databaseFailure(error: { code?: string }): never {
+function databaseFailure(error: { code?: string | null }): never {
   console.error("Protected Supabase database operation failed:", error.code ?? "unknown error");
   throw apiError(503, "The database operation failed. Check the Supabase schema and server configuration.");
 }
@@ -171,6 +185,7 @@ async function handlePost(request: Request): Promise<Response> {
     }
 
     const { error } = await client.from("lab_orders").insert({
+      owner_id: SERVER_OWNER_ID,
       invoice: requiredString(order, "invoice", 100),
       date,
       patient: requiredString(order, "patient", 200),
@@ -194,6 +209,7 @@ async function handlePost(request: Request): Promise<Response> {
     const { data, error } = await client
       .from("appointments")
       .insert({
+        owner_id: SERVER_OWNER_ID,
         patient_name: requiredString(appointment, "patientName", 200),
         phone: requiredString(appointment, "phone", 40),
         age_years: requiredNumber(appointment, "ageYears", 0, 120, true),
@@ -255,7 +271,7 @@ async function handlePost(request: Request): Promise<Response> {
     if (!isRecord(body.settings)) throw apiError(400, "Invalid hospital settings.");
     const settings = body.settings;
     const { error } = await client.from("hospital_settings").upsert({
-      user_id: "00000000-0000-0000-0000-000000000000",
+      user_id: SERVER_OWNER_ID,
       hospital_name: requiredString(settings, "hospitalName", 200),
       username: requiredString(settings, "username", 200),
       logo_data_url: requiredString(settings, "logoDataUrl", 1_500_000, true),
