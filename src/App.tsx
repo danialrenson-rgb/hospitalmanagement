@@ -586,10 +586,10 @@ function DatabaseStatusPage() {
       </div>
       <div className="database-status-details">
         <div><Database size={17} /><span><b>Service</b><small>Protected Supabase API</small></span></div>
-        <div><ShieldCheck size={17} /><span><b>Data access</b><small>Server credentials and patient table access are checked.</small></span></div>
+        <div><ShieldCheck size={17} /><span><b>Data access</b><small>Server credentials and required patient, appointment, lab, and catalog tables are checked.</small></span></div>
         {checkedAt && <div><RefreshCw size={17} /><span><b>Last checked</b><small>{checkedAt.toLocaleTimeString()}</small></span></div>}
       </div>
-      <p className="database-status-note">This check verifies the protected API can access the patient table without returning patient records. Vercel Deployment Protection must remain enabled for all deployments.</p>
+      <p className="database-status-note">This check verifies the protected API can access required Supabase tables without returning patient records. Vercel Deployment Protection must remain enabled for all deployments.</p>
     </section>
   </div>;
 }
