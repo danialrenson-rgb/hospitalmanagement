@@ -39,7 +39,7 @@ npm.cmd run preview
 
 - The app has no Careflow sign-in screen. Vercel Authentication protects the frontend and API; set Deployment Protection to **All Deployments** and grant access only to approved hospital staff. Every Vercel user with project access can view and modify all records.
 - The browser calls a same-origin Vercel Function. Supabase service credentials remain server-side; direct anonymous and authenticated table grants are revoked by the final migration.
-- Apply `20261130000000_restrict_database_to_server_api.sql` after the other migrations. It also removes any previously created public-access policies and grants.
+- Apply migrations in filename order. `20261130000000_restrict_database_to_server_api.sql` removes public-access policies and grants; `20261130120000_add_supabase_catalogs.sql` then creates the protected doctor and lab-service catalogs.
 - If `20261123000000_allow_public_database_access.sql` was applied before this update, apply the final migration immediately. Do not leave the database between these migrations.
 - Never put a `service_role` or secret key in frontend code or a `VITE_` variable.
 - The **Database Status** page checks server-side table access without returning patient records.
@@ -54,12 +54,12 @@ Vercel Authentication is the access gate in this design, so users still sign in 
 
 ## Included workflows
 
-- **Dashboard:** patient, revenue, expense, bed, and lab-report summaries with interactive charts and date-range selection.
-- **OPD appointments:** patient lookup feedback, doctor selection, estimated token, and consultation-fee summary. Appointments are saved to Supabase and shown under **Doctor Scheduling**.
-- **Lab orders:** patient source selection, searchable/category-filtered test catalog, quantities, discount, payment method, and invoice creation. Orders, selected tests, and updates are saved to Supabase.
+- **Dashboard:** patient, appointment, department, lab, and revenue summaries are derived from saved Supabase records. Expenses and bed availability are clearly marked unavailable until those modules are implemented.
+- **OPD appointments:** patient lookup uses saved patient records; doctors and fees come from Supabase. Appointments are saved and shown under **Doctor Scheduling**.
+- **Lab orders:** the searchable test catalog and rates come from Supabase. Orders, selected tests, and updates are saved to Supabase.
 - **Lab records:** records load from Supabase. Search, filters, payment collection, status progression, pagination, and invoice download are available.
 - **Patients & EMR:** register patient records in Supabase, then search, filter, review, and delete them.
-- **Hospital settings:** Supabase-backed hospital name, username, and logo.
+- **Hospital settings:** Supabase-backed hospital name, username, and logo, plus editable doctor and lab-service catalogs.
 - **Interface:** responsive navigation, light/dark mode, accessible form labels, toast feedback, and print-friendly layout.
 
 Some navigation areas are placeholders for future operational modules and are intentionally not presented as implemented workflows.

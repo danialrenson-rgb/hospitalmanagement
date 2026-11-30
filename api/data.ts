@@ -138,8 +138,13 @@ async function handleGet(request: Request): Promise<Response> {
   const client = getSupabaseClient();
 
   if (action === "health") {
-    const { error } = await client.from("patients").select("id").limit(0);
-    if (error) databaseFailure(error);
+    const checks = await Promise.all([
+      client.from("patients").select("id").limit(0),
+      client.from("doctors").select("id").limit(0),
+      client.from("lab_services").select("id").limit(0),
+    ]);
+    const failedCheck = checks.find((check) => check.error);
+    if (failedCheck?.error) databaseFailure(failedCheck.error);
     return respond({ status: "connected", message: "Protected Supabase database access is ready." });
   }
 

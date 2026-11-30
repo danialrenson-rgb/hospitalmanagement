@@ -15,7 +15,7 @@ import type { Json } from "./database.types";
 import {
   checkDatabaseConnection, getHospitalSettings, getWorkspaceRecords, postDatabaseAction,
 } from "./supabase";
-import type { SavedAppointment } from "./supabase";
+import type { DoctorRecord, LabServiceRecord, SavedAppointment } from "./supabase";
 
 type Page = "Dashboard" | "Take New Appointment" | "Take Lab Order" | "Lab Order Records" | "Prescription" | "App Users" | "Master Data" | "Database Status" | "Patients & EMR" | "Doctor Scheduling" | "IPD & Bed Management" | "Billing & Invoicing" | "Pharmacy & Inventory" | "Reports & Analytics" | "Emergency & Casualty" | "Radiology & Imaging" | "Operation Theatre" | "Nurse Station" | "Blood Bank" | "Ambulance & Transport" | "HR & Payroll" | "Accounts & Finance" | "Notifications" | "Patient Portal" | "Queue Display" | "Audit & Security" | "Branches & Languages";
 type LabStatus = "Pending" | "Sample Collected" | "Completed";
@@ -175,20 +175,6 @@ const navigation: { name: string; icon: typeof LayoutDashboard; items?: Page[] }
   { name: "Database Status", icon: Database },
 ];
 
-const services = [
-  { name: "Complete Blood Count (CBC)", category: "Pathology", rate: 45 },
-  { name: "Lipid Profile", category: "Pathology", rate: 65 },
-  { name: "Thyroid Profile (T3, T4, TSH)", category: "Pathology", rate: 85 },
-  { name: "ECG — 12 Lead", category: "Cardiology", rate: 55 },
-  { name: "MRI Brain", category: "Neurology", rate: 420 },
-  { name: "Chest X-Ray", category: "Imaging", rate: 80 },
-];
-const doctors = [
-  { name: "Dr. Sarah Chen", specialty: "Cardiologist", available: "Available · 9:00 AM – 2:00 PM" },
-  { name: "Dr. James Wilson", specialty: "General Physician", available: "Available · 10:00 AM – 4:00 PM" },
-  { name: "Dr. Aisha Patel", specialty: "Neurologist", available: "Available · 8:00 AM – 1:00 PM" },
-];
-
 const today = new Date();
 const todayInput = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 const shortToday = new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", year: "numeric" }).format(today);
@@ -210,6 +196,8 @@ function HospitalWorkspace() {
   const [orders, setOrders] = useState<LabOrder[]>([]);
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
+  const [doctors, setDoctors] = useState<DoctorRecord[]>([]);
+  const [labServices, setLabServices] = useState<LabServiceRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState("");
   const [patientSaving, setPatientSaving] = useState(false);
@@ -287,6 +275,8 @@ function HospitalWorkspace() {
           consultationType: appointment.consultation_type,
           fee: Number(appointment.fee),
         })));
+        setDoctors(records.doctors);
+        setLabServices(records.labServices);
       } catch (error) {
         console.error("Could not load patient, lab, and appointment records from Supabase:", error);
         if (active) {
@@ -438,6 +428,23 @@ function HospitalWorkspace() {
     showNotice(`${patient.name} was deleted from Supabase.`);
     return true;
   };
+  const saveDoctor = async (doctor: DoctorRecord) => {
+    await postDatabaseAction("save-doctor", { doctor });
+    setDoctors((current) => [...current.filter((item) => item.id !== doctor.id), doctor].sort((a, b) => a.name.localeCompare(b.name)));
+  };
+  const deleteDoctor = async (id: string) => {
+    await postDatabaseAction("delete-doctor", { id });
+    setDoctors((current) => current.filter((doctor) => doctor.id !== id));
+  };
+  const saveLabService = async (service: LabServiceRecord) => {
+    await postDatabaseAction("save-lab-service", { service });
+    setLabServices((current) => [...current.filter((item) => item.id !== service.id), service]
+      .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)));
+  };
+  const deleteLabService = async (id: string) => {
+    await postDatabaseAction("delete-lab-service", { id });
+    setLabServices((current) => current.filter((service) => service.id !== id));
+  };
   const saveHospitalSettings = async (settings: HospitalSettings) => {
     setSettingsSaving(true);
     setSettingsError("");
@@ -521,12 +528,15 @@ function HospitalWorkspace() {
         <AnimatePresence mode="wait">
           <motion.div key={page} className="page-transition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
             {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} appointments={appointments} loading={recordsLoading} />}
-            {page === "Patients & EMR" && <PatientDirectory patients={patients} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
-            {page === "Take New Appointment" && <AppointmentPage patients={patients} appointments={appointments} onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
+            {page === "Patients & EMR" && <PatientDirectory patients={patients} doctors={doctors} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
+            {page === "Take New Appointment" && <AppointmentPage patients={patients} appointments={appointments} doctors={doctors} onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}
-            {page === "Take Lab Order" && <LabOrderPage onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
+            {page === "Take Lab Order" && <LabOrderPage services={labServices} onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Lab Order Records" && <LabRecordsPage orders={orders} onUpdateOrder={updateOrder} search={search} setSearch={setSearch} showNotice={showNotice} changePage={changePage} loading={recordsLoading} error={recordsError} />}
-            {page === "Master Data" && <HospitalSettingsPage settings={hospitalSettings} onSave={saveHospitalSettings} showNotice={showNotice} saving={settingsSaving} loading={settingsLoading} error={settingsError} />}
+            {page === "Master Data" && <>
+              <HospitalSettingsPage settings={hospitalSettings} onSave={saveHospitalSettings} showNotice={showNotice} saving={settingsSaving} loading={settingsLoading} error={settingsError} />
+              <WorkflowCatalogsPage doctors={doctors} services={labServices} onSaveDoctor={saveDoctor} onDeleteDoctor={deleteDoctor} onSaveService={saveLabService} onDeleteService={deleteLabService} />
+            </>}
             {page === "Database Status" && <DatabaseStatusPage />}
             {!["Dashboard", "Patients & EMR", "Take New Appointment", "Doctor Scheduling", "Take Lab Order", "Lab Order Records", "Master Data", "Database Status"].includes(page) && <ModulePage page={page} changePage={changePage} showNotice={showNotice} />}
           </motion.div>
@@ -713,8 +723,9 @@ function StatCard({ title, value, change, trend, icon, color, detail, action }: 
   </motion.section>;
 }
 
-function PatientDirectory({ patients, onCreatePatient, saving, onDeletePatient, onNewAppointment, loading, error }: {
+function PatientDirectory({ patients, doctors, onCreatePatient, saving, onDeletePatient, onNewAppointment, loading, error }: {
   patients: PatientRecord[];
+  doctors: DoctorRecord[];
   onCreatePatient: (patient: PatientRecord) => Promise<boolean>;
   saving: boolean;
   onDeletePatient: (patientId: string) => Promise<boolean>;
@@ -807,7 +818,7 @@ function PatientDirectory({ patients, onCreatePatient, saving, onDeletePatient, 
         <label className="field"><span>Email</span><input type="email" maxLength={254} value={patientForm.email} onChange={(event) => setPatientForm({ ...patientForm, email: event.target.value })} /></label>
         <label className="field"><span>Blood group <b className="required">*</b></span><select required value={patientForm.bloodGroup} onChange={(event) => setPatientForm({ ...patientForm, bloodGroup: event.target.value })}><option value="">Select blood group</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => <option key={group}>{group}</option>)}</select></label>
         <label className="field"><span>Department <b className="required">*</b></span><input required maxLength={100} value={patientForm.department} onChange={(event) => setPatientForm({ ...patientForm, department: event.target.value })} /></label>
-        <label className="field"><span>Attending doctor <b className="required">*</b></span><input required maxLength={200} value={patientForm.doctor} onChange={(event) => setPatientForm({ ...patientForm, doctor: event.target.value })} /></label>
+        <label className="field"><span>Attending doctor <b className="required">*</b></span><select required value={patientForm.doctor} onChange={(event) => setPatientForm({ ...patientForm, doctor: event.target.value })}><option value="">Select doctor</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.name}>{doctor.name} - {doctor.specialty}</option>)}</select></label>
         <label className="field"><span>Status <b className="required">*</b></span><select value={patientForm.status} onChange={(event) => setPatientForm({ ...patientForm, status: event.target.value as PatientStatus })}><option>Scheduled</option><option>In treatment</option><option>Admitted</option><option>Discharged</option></select></label>
         <label className="field"><span>Diagnosis</span><input maxLength={500} value={patientForm.diagnosis} onChange={(event) => setPatientForm({ ...patientForm, diagnosis: event.target.value })} /></label>
         <label className="field"><span>Allergies</span><input maxLength={500} value={patientForm.allergies} onChange={(event) => setPatientForm({ ...patientForm, allergies: event.target.value })} /></label>
@@ -863,9 +874,10 @@ function PatientDirectory({ patients, onCreatePatient, saving, onDeletePatient, 
   </div>;
 }
 
-function AppointmentPage({ patients, appointments, onSubmit, saving, loading, error }: {
+function AppointmentPage({ patients, appointments, doctors, onSubmit, saving, loading, error }: {
   patients: PatientRecord[];
   appointments: AppointmentRecord[];
+  doctors: DoctorRecord[];
   onSubmit: (appointment: Omit<AppointmentRecord, "id">) => Promise<void>;
   saving: boolean;
   loading: boolean;
@@ -901,7 +913,7 @@ function AppointmentPage({ patients, appointments, onSubmit, saving, loading, er
       <section className="panel form-panel">
         <div className="form-section-title"><span className="step-number">02</span><div><h3>Consultation details</h3><p>Choose the doctor and a date that works for your patient.</p></div></div>
         <div className="form-grid">
-          <label className="field"><span>Assign doctor <b className="required">*</b></span><input required maxLength={200} value={doctor} onChange={(event) => setDoctor(event.target.value)} placeholder="Doctor name" /></label>
+          <label className="field"><span>Assign doctor <b className="required">*</b></span><select required value={doctor} onChange={(event) => { setDoctor(event.target.value); setFee(String(doctors.find((item) => item.name === event.target.value)?.consultation_fee ?? "")); }}><option value="">Select a doctor</option>{doctors.map((item) => <option value={item.name} key={item.id}>{item.name} - {item.specialty}</option>)}</select>{doctor && doctors.find((item) => item.name === doctor)?.available && <small className="field-hint"><span className="live-dot" /> {doctors.find((item) => item.name === doctor)?.available}</small>}</label>
           <label className="field"><span>Visit date</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label className="field"><span>Consultation type</span><select value={consultationType} onChange={(event) => setConsultationType(event.target.value)}><option>New consultation</option><option>Follow-up</option><option>Teleconsultation</option></select></label>
           <label className="field"><span>Consultation fee <b className="required">*</b></span><input type="number" required min={0} step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} placeholder="0.00" /></label>
@@ -957,7 +969,13 @@ function AppointmentRecordsPage({ appointments, loading, error, changePage }: {
   </>;
 }
 
-function LabOrderPage({ onSubmit, saving, loading, error }: { onSubmit: (order: LabOrder) => Promise<void>; saving: boolean; loading: boolean; error: string }) {
+function LabOrderPage({ services, onSubmit, saving, loading, error }: {
+  services: LabServiceRecord[];
+  onSubmit: (order: LabOrder) => Promise<void>;
+  saving: boolean;
+  loading: boolean;
+  error: string;
+}) {
   const [source, setSource] = useState("New Patient");
   const [category, setCategory] = useState("All services");
   const [query, setQuery] = useState("");
@@ -968,8 +986,9 @@ function LabOrderPage({ onSubmit, saving, loading, error }: { onSubmit: (order: 
   const [cart, setCart] = useState<LabOrderItem[]>([]);
   const subtotal = cart.reduce((sum, item) => sum + item.rate * item.quantity, 0);
   const total = Math.max(0, subtotal - discount);
+  const categories = Array.from(new Set(services.map((service) => service.category)));
   const filteredServices = services.filter((service) => (category === "All services" || service.category === category) && service.name.toLowerCase().includes(query.toLowerCase()));
-  const addService = (service: typeof services[number]) => setCart((current) => {
+  const addService = (service: LabServiceRecord) => setCart((current) => {
     const existing = current.find((item) => item.name === service.name);
     return existing ? current.map((item) => item.name === service.name ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { name: service.name, rate: service.rate, quantity: 1 }];
   });
@@ -989,9 +1008,9 @@ function LabOrderPage({ onSubmit, saving, loading, error }: { onSubmit: (order: 
         </div>
       </section>
       <section className="panel service-panel">
-        <div className="panel-heading"><div><h3>Select services</h3><p>Choose from our diagnostic test catalog.</p></div><span className="service-count">{services.length} services</span></div>
-        <div className="service-toolbar"><div className="search-input"><Search size={16} /><input placeholder="Search tests..." value={query} onChange={(event) => setQuery(event.target.value)} /></div><select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by service category"><option>All services</option>{["Pathology", "Cardiology", "Neurology", "Imaging"].map((value) => <option key={value}>{value}</option>)}</select></div>
-        <div className="service-list">{filteredServices.map((service) => <div className="service-row" key={service.name}><span className="service-icon"><FlaskConical size={17} /></span><div className="service-name"><b>{service.name}</b><small>{service.category}</small></div><b className="service-rate">{money(service.rate)}</b><button className="add-service" onClick={() => addService(service)} aria-label={`Add ${service.name}`}><Plus size={16} /></button></div>)}{filteredServices.length === 0 && <div className="empty-search">No services match your search.</div>}</div>
+        <div className="panel-heading"><div><h3>Select services</h3><p>Diagnostic test catalog from Supabase.</p></div><span className="service-count">{services.length} services</span></div>
+        <div className="service-toolbar"><div className="search-input"><Search size={16} /><input placeholder="Search tests..." value={query} onChange={(event) => setQuery(event.target.value)} /></div><select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by service category"><option>All services</option>{categories.map((value) => <option key={value}>{value}</option>)}</select></div>
+        <div className="service-list">{filteredServices.map((service) => <div className="service-row" key={service.id}><span className="service-icon"><FlaskConical size={17} /></span><div className="service-name"><b>{service.name}</b><small>{service.category}</small></div><b className="service-rate">{money(service.rate)}</b><button className="add-service" onClick={() => addService(service)} aria-label={`Add ${service.name}`}><Plus size={16} /></button></div>)}{filteredServices.length === 0 && <div className="empty-search">{services.length === 0 ? "No services are configured. Add a lab service in Master Data." : "No services match your search."}</div>}</div>
       </section>
     </div>
     <aside className="workflow-aside order-aside">
@@ -1082,7 +1101,7 @@ function LabRecordsPage({ orders, onUpdateOrder, search, setSearch, showNotice, 
   return <>
     <div className="dashboard-heading records-heading"><div><h2>Lab order records</h2><p>Manage patient orders, payments, and report status.</p></div><button className="button button-primary" onClick={() => changePage("Take Lab Order")}><Plus size={16} /> New lab order</button></div>
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <div className="records-kpis"><div className="panel records-kpi"><span className="stat-icon blue"><FlaskConical size={17} /></span><div><b>{orders.length}</b><small>Total orders</small></div></div><div className="panel records-kpi"><span className="stat-icon green"><Check size={17} /></span><div><b>{orders.filter((item) => item.status === "Completed").length}</b><small>Completed today</small></div></div><div className="panel records-kpi"><span className="stat-icon purple"><Wallet size={17} /></span><div><b>{money(orders.filter((item) => item.payment !== "Paid").reduce((sum, item) => sum + item.total, 0))}</b><small>Outstanding balance</small></div></div></div>
+    <div className="records-kpis"><div className="panel records-kpi"><span className="stat-icon blue"><FlaskConical size={17} /></span><div><b>{orders.length}</b><small>Total orders</small></div></div><div className="panel records-kpi"><span className="stat-icon green"><Check size={17} /></span><div><b>{orders.filter((item) => item.status === "Completed" && dateKey(item.date) === dateKey(todayInput)).length}</b><small>Completed today</small></div></div><div className="panel records-kpi"><span className="stat-icon purple"><Wallet size={17} /></span><div><b>{money(orders.filter((item) => item.payment !== "Paid").reduce((sum, item) => sum + item.total, 0))}</b><small>Outstanding balance</small></div></div></div>
     <section className="panel records-panel">
       <div className="records-toolbar"><div><h3>All lab orders <span className="table-count">{filtered.length}</span></h3><p>View and update diagnostic orders.</p></div><div className="table-filters"><label className="search-input table-search"><Search size={15} /><input placeholder="Search patient or invoice..." value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} /></label><select value={paymentFilter} onChange={(event) => { setPaymentFilter(event.target.value); setPageNumber(1); }} aria-label="Filter payment status"><option>All payments</option><option>Paid</option><option>Unpaid</option><option>Due</option></select><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(1); }} aria-label="Filter order status"><option>All statuses</option><option>Pending</option><option>Sample Collected</option><option>Completed</option></select></div></div>
       <div className="table-scroll"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>PATIENT</th><th>TESTS</th><th>DISCOUNT</th><th>TOTAL</th><th>PAYMENT</th><th>ORDER STATUS</th><th /></tr></thead><tbody>{visible.map((order) => <tr key={order.invoice}><td><button className="invoice-link" onClick={() => showNotice(`${order.invoice}: ${order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "No test details"}`)}>{order.invoice}</button></td><td>{order.date}</td><td><div className="patient-cell"><span className="patient-avatar">{order.patient.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span><span><b>{order.patient}</b><small>{order.phone}</small></span></div></td><td>{order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "—"}</td><td>{money(order.discount)}</td><td><b className="table-total">{money(order.total)}</b></td><td><StatusBadge value={order.payment} /></td><td><StatusBadge value={order.status} /></td><td><div className="row-actions"><button title={order.payment === "Paid" ? "Payment collected" : "Collect payment"} disabled={order.payment === "Paid"} onClick={async () => { if (await onUpdateOrder(order.invoice, "payment")) showNotice(`Payment collected for ${order.invoice}`); }}><Wallet size={15} /></button><button title="Update invoice status" disabled={order.status === "Completed"} onClick={async () => { if (await onUpdateOrder(order.invoice, "status")) showNotice(`Order status updated for ${order.invoice}`); }}><Activity size={15} /></button><button title="Download invoice" onClick={() => downloadInvoice(order)}><Download size={15} /></button></div></td></tr>)}</tbody></table>
@@ -1163,6 +1182,124 @@ function HospitalSettingsPage({ settings, onSave, showNotice, saving, loading, e
       </div>
       <div className="settings-actions"><span>Settings, patient records, lab orders, and appointments are saved to your Supabase account.</span><button className="button button-primary" type="submit" disabled={saving || loading}><Check size={17} /> {saving ? "Saving…" : "Save settings"}</button></div>
     </form>
+  </div>;
+}
+
+function WorkflowCatalogsPage({ doctors, services, onSaveDoctor, onDeleteDoctor, onSaveService, onDeleteService }: {
+  doctors: DoctorRecord[];
+  services: LabServiceRecord[];
+  onSaveDoctor: (doctor: DoctorRecord) => Promise<void>;
+  onDeleteDoctor: (id: string) => Promise<void>;
+  onSaveService: (service: LabServiceRecord) => Promise<void>;
+  onDeleteService: (id: string) => Promise<void>;
+}) {
+  const [doctorForm, setDoctorForm] = useState({ id: "", name: "", specialty: "", available: "", consultationFee: "" });
+  const [serviceForm, setServiceForm] = useState({ id: "", name: "", category: "", rate: "" });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const saveDoctor = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSaveDoctor({
+        id: doctorForm.id || crypto.randomUUID(),
+        name: doctorForm.name.trim(),
+        specialty: doctorForm.specialty.trim(),
+        available: doctorForm.available.trim(),
+        consultation_fee: Number(doctorForm.consultationFee),
+        created_at: new Date().toISOString(),
+      });
+      setDoctorForm({ id: "", name: "", specialty: "", available: "", consultationFee: "" });
+    } catch (saveError) {
+      console.error("Could not save doctor catalog entry:", saveError);
+      setError(saveError instanceof Error ? saveError.message : "Could not save doctor.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveService = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSaveService({
+        id: serviceForm.id || crypto.randomUUID(),
+        name: serviceForm.name.trim(),
+        category: serviceForm.category.trim(),
+        rate: Number(serviceForm.rate),
+        created_at: new Date().toISOString(),
+      });
+      setServiceForm({ id: "", name: "", category: "", rate: "" });
+    } catch (saveError) {
+      console.error("Could not save lab service catalog entry:", saveError);
+      setError(saveError instanceof Error ? saveError.message : "Could not save lab service.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const removeDoctor = async (doctor: DoctorRecord) => {
+    if (!window.confirm(`Remove ${doctor.name} from the doctor catalog?`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onDeleteDoctor(doctor.id);
+      if (doctorForm.id === doctor.id) setDoctorForm({ id: "", name: "", specialty: "", available: "", consultationFee: "" });
+    } catch (deleteError) {
+      console.error("Could not remove doctor catalog entry:", deleteError);
+      setError(deleteError instanceof Error ? deleteError.message : "Could not remove doctor.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const removeService = async (service: LabServiceRecord) => {
+    if (!window.confirm(`Remove ${service.name} from the lab catalog?`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onDeleteService(service.id);
+      if (serviceForm.id === service.id) setServiceForm({ id: "", name: "", category: "", rate: "" });
+    } catch (deleteError) {
+      console.error("Could not remove lab service catalog entry:", deleteError);
+      setError(deleteError instanceof Error ? deleteError.message : "Could not remove lab service.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return <div className="workflow-catalogs">
+    <div className="dashboard-heading"><div><h2>Workflow catalogs</h2><p>Manage the doctors and lab tests used in appointments and orders.</p></div></div>
+    {error && <p className="settings-error" role="alert">{error}</p>}
+    <div className="catalog-grid">
+      <section className="panel catalog-panel">
+        <div className="panel-heading"><div><h3>Doctors</h3><p>Appointment options and consultation fees</p></div></div>
+        <div className="catalog-items">{doctors.map((doctor) => <div className="catalog-item" key={doctor.id}><div><b>{doctor.name}</b><small>{doctor.specialty} · {doctor.available || "Availability not set"} · {money(doctor.consultation_fee)}</small></div><div className="catalog-item-actions"><button type="button" className="button button-outline" disabled={saving} onClick={() => setDoctorForm({ id: doctor.id, name: doctor.name, specialty: doctor.specialty, available: doctor.available, consultationFee: String(doctor.consultation_fee) })}>Edit</button><button type="button" className="button button-outline" disabled={saving} onClick={() => void removeDoctor(doctor)}>Remove</button></div></div>)}{doctors.length === 0 && <p className="catalog-empty">No doctors configured.</p>}</div>
+        <form className="catalog-form" onSubmit={(event) => void saveDoctor(event)}>
+          <h4>{doctorForm.id ? "Edit doctor" : "Add doctor"}</h4>
+          <div className="catalog-form-grid">
+            <label className="field"><span>Name <b className="required">*</b></span><input required maxLength={200} value={doctorForm.name} onChange={(event) => setDoctorForm({ ...doctorForm, name: event.target.value })} /></label>
+            <label className="field"><span>Specialty <b className="required">*</b></span><input required maxLength={120} value={doctorForm.specialty} onChange={(event) => setDoctorForm({ ...doctorForm, specialty: event.target.value })} /></label>
+            <label className="field"><span>Availability</span><input maxLength={200} value={doctorForm.available} onChange={(event) => setDoctorForm({ ...doctorForm, available: event.target.value })} /></label>
+            <label className="field"><span>Consultation fee <b className="required">*</b></span><input type="number" required min={0} step="0.01" value={doctorForm.consultationFee} onChange={(event) => setDoctorForm({ ...doctorForm, consultationFee: event.target.value })} /></label>
+          </div>
+          <div className="form-actions"><button type="button" className="button button-outline" disabled={saving || !doctorForm.id} onClick={() => setDoctorForm({ id: "", name: "", specialty: "", available: "", consultationFee: "" })}>Cancel edit</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving…" : "Save doctor"}</button></div>
+        </form>
+      </section>
+      <section className="panel catalog-panel">
+        <div className="panel-heading"><div><h3>Lab services</h3><p>Tests and rates for lab orders</p></div></div>
+        <div className="catalog-items">{services.map((service) => <div className="catalog-item" key={service.id}><div><b>{service.name}</b><small>{service.category} · {money(service.rate)}</small></div><div className="catalog-item-actions"><button type="button" className="button button-outline" disabled={saving} onClick={() => setServiceForm({ id: service.id, name: service.name, category: service.category, rate: String(service.rate) })}>Edit</button><button type="button" className="button button-outline" disabled={saving} onClick={() => void removeService(service)}>Remove</button></div></div>)}{services.length === 0 && <p className="catalog-empty">No lab services configured.</p>}</div>
+        <form className="catalog-form" onSubmit={(event) => void saveService(event)}>
+          <h4>{serviceForm.id ? "Edit lab service" : "Add lab service"}</h4>
+          <div className="catalog-form-grid">
+            <label className="field"><span>Name <b className="required">*</b></span><input required maxLength={200} value={serviceForm.name} onChange={(event) => setServiceForm({ ...serviceForm, name: event.target.value })} /></label>
+            <label className="field"><span>Category <b className="required">*</b></span><input required maxLength={100} value={serviceForm.category} onChange={(event) => setServiceForm({ ...serviceForm, category: event.target.value })} /></label>
+            <label className="field"><span>Rate <b className="required">*</b></span><input type="number" required min={0} step="0.01" value={serviceForm.rate} onChange={(event) => setServiceForm({ ...serviceForm, rate: event.target.value })} /></label>
+          </div>
+          <div className="form-actions"><button type="button" className="button button-outline" disabled={saving || !serviceForm.id} onClick={() => setServiceForm({ id: "", name: "", category: "", rate: "" })}>Cancel edit</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving…" : "Save service"}</button></div>
+        </form>
+      </section>
+    </div>
   </div>;
 }
 

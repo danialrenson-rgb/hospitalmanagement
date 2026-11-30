@@ -245,6 +245,22 @@ kbd { border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; font:
 .patient-empty span { font-size: 9px; }
 .patient-demo-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 9px; }
 .patient-demo-note svg { flex: 0 0 auto; color: #48ad83; }
+.workflow-catalogs { display: grid; gap: 14px; margin-top: 20px; }
+.workflow-catalogs .dashboard-heading { margin-bottom: 0; }
+.catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.catalog-panel { min-width: 0; padding: 16px; }
+.catalog-items { display: grid; }
+.catalog-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.catalog-item > div:first-child { min-width: 0; display: grid; gap: 4px; }
+.catalog-item b { font-size: 11px; }
+.catalog-item small, .catalog-empty { color: var(--muted); font-size: 9px; }
+.catalog-item-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.catalog-item-actions .button { min-height: 28px; padding: 0 8px; font-size: 9px; }
+.catalog-form { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.catalog-form h4 { margin: 0 0 12px; font-size: 11px; }
+.catalog-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.catalog-form .form-actions { margin-top: 12px; }
+.dashboard-data-empty { padding: 24px 12px; color: var(--muted); font-size: 10px; text-align: center; }
 
 /* Clinical workflows */
 .workflow-layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: start; gap: 16px; }
