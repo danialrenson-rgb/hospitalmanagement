@@ -25,23 +25,22 @@ npm.cmd run build
 npm.cmd run preview
 ```
 
-## Authentication and persistence
+## Persistence
 
-- The application requires a Supabase Auth account; there is no demo or sample-data bypass.
-- Patients, lab orders, appointments, and hospital settings are loaded from and saved to Supabase.
-- Row-level security policies scope every record to the signed-in account.
-- If email confirmation is enabled in Supabase Auth, confirm the account from the inbox before signing in.
+- The application opens directly to the hospital workspace; it does not require a Supabase Auth account.
+- Patients, lab orders, appointments, and hospital settings are loaded from and saved to Supabase using the public anon/publishable key.
+- Apply the migration that enables public database access so the workspace can read and write records without signing in.
 - Never use a `service_role` key in this frontend.
-- The **Database Status** page checks the Supabase Auth API. Record pages also report table and row-level security errors when data access fails.
+- The **Database Status** page checks Supabase connectivity. Record pages report table and row-level security errors when data access fails.
 
 ## Included workflows
 
 - **Dashboard:** patient, revenue, expense, bed, and lab-report summaries with interactive charts and date-range selection.
-- **OPD appointments:** patient lookup feedback, doctor selection, estimated token, and consultation-fee summary. Signed-in appointments are saved to Supabase and shown under **Doctor Scheduling**.
-- **Lab orders:** patient source selection, searchable/category-filtered test catalog, quantities, discount, payment method, and invoice creation. Signed-in orders, selected tests, and updates are saved to Supabase.
+- **OPD appointments:** patient lookup feedback, doctor selection, estimated token, and consultation-fee summary. Appointments are saved to Supabase and shown under **Doctor Scheduling**.
+- **Lab orders:** patient source selection, searchable/category-filtered test catalog, quantities, discount, payment method, and invoice creation. Orders, selected tests, and updates are saved to Supabase.
 - **Lab records:** records load from Supabase. Search, filters, payment collection, status progression, pagination, and invoice download are available.
 - **Patients & EMR:** patient records load from Supabase with search, filtering, and deletion controls.
-- **Hospital settings:** Supabase-backed hospital name, username, and logo for signed-in users.
+- **Hospital settings:** Supabase-backed hospital name, username, and logo.
 - **Interface:** responsive navigation, light/dark mode, accessible form labels, toast feedback, and print-friendly layout.
 
 Some navigation areas are placeholders for future operational modules and are intentionally not presented as implemented workflows.
