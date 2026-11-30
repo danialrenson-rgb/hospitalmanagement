@@ -58,7 +58,7 @@ Vercel Authentication is the access gate in this design, so users still sign in 
 - **OPD appointments:** patient lookup feedback, doctor selection, estimated token, and consultation-fee summary. Appointments are saved to Supabase and shown under **Doctor Scheduling**.
 - **Lab orders:** patient source selection, searchable/category-filtered test catalog, quantities, discount, payment method, and invoice creation. Orders, selected tests, and updates are saved to Supabase.
 - **Lab records:** records load from Supabase. Search, filters, payment collection, status progression, pagination, and invoice download are available.
-- **Patients & EMR:** patient records load from Supabase with search, filtering, and deletion controls.
+- **Patients & EMR:** register patient records in Supabase, then search, filter, review, and delete them.
 - **Hospital settings:** Supabase-backed hospital name, username, and logo.
 - **Interface:** responsive navigation, light/dark mode, accessible form labels, toast feedback, and print-friendly layout.
 

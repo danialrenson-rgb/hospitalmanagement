@@ -210,6 +210,34 @@ async function handlePost(request: Request): Promise<Response> {
     return respond({ success: true }, 201);
   }
 
+  if (action === "create-patient") {
+    if (!isRecord(body.patient)) throw apiError(400, "Invalid patient.");
+    const patient = body.patient;
+    const status = requiredString(patient, "status", 30);
+    if (status !== "In treatment" && status !== "Admitted" && status !== "Discharged" && status !== "Scheduled") {
+      throw apiError(400, "Invalid patient status.");
+    }
+
+    const { error } = await client.from("patients").insert({
+      owner_id: SERVER_OWNER_ID,
+      id: requiredString(patient, "id", 100),
+      name: requiredString(patient, "name", 200),
+      age: requiredNumber(patient, "age", 0, 120, true),
+      gender: requiredString(patient, "gender", 40),
+      phone: requiredString(patient, "phone", 40),
+      email: requiredString(patient, "email", 254, true),
+      blood_group: requiredString(patient, "bloodGroup", 10),
+      department: requiredString(patient, "department", 100),
+      doctor: requiredString(patient, "doctor", 200),
+      last_visit: requiredString(patient, "lastVisit", 40),
+      status,
+      diagnosis: requiredString(patient, "diagnosis", 500, true),
+      allergies: requiredString(patient, "allergies", 500, true),
+    });
+    if (error) databaseFailure(error);
+    return respond({ success: true }, 201);
+  }
+
   if (action === "create-appointment") {
     if (!isRecord(body.appointment)) throw apiError(400, "Invalid appointment.");
     const appointment = body.appointment;

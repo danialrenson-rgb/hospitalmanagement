@@ -162,6 +162,7 @@ function HospitalWorkspace() {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState("");
+  const [patientSaving, setPatientSaving] = useState(false);
   const [orderSaving, setOrderSaving] = useState(false);
   const [appointmentSaving, setAppointmentSaving] = useState(false);
   const [hospitalSettings, setHospitalSettings] = useState(defaultHospitalSettings);
@@ -304,6 +305,24 @@ function HospitalWorkspace() {
       setRecordsError("Could not save this lab order to Supabase. Check your connection, table setup, and account permissions, then try again.");
     } finally {
       setOrderSaving(false);
+    }
+  };
+  const addPatient = async (patient: PatientRecord) => {
+    setPatientSaving(true);
+    setRecordsError("");
+    try {
+      await postDatabaseAction("create-patient", { patient });
+      setPatients((current) => [patient, ...current]);
+      showNotice(`${patient.name} was saved to Supabase.`);
+      return true;
+    } catch (error) {
+      console.error("Could not save patient to Supabase:", error);
+      setRecordsError(error instanceof Error
+        ? `Could not save patient: ${error.message}`
+        : "Could not save patient to Supabase.");
+      return false;
+    } finally {
+      setPatientSaving(false);
     }
   };
   const addAppointment = async (appointment: Omit<AppointmentRecord, "id">) => {
@@ -452,7 +471,7 @@ function HospitalWorkspace() {
         <AnimatePresence mode="wait">
           <motion.div key={page} className="page-transition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
             {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} />}
-            {page === "Patients & EMR" && <PatientDirectory patients={patients} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
+            {page === "Patients & EMR" && <PatientDirectory patients={patients} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
             {page === "Take New Appointment" && <AppointmentPage onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}
             {page === "Take Lab Order" && <LabOrderPage onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
@@ -610,8 +629,10 @@ function StatCard({ title, value, change, trend, icon, color, detail, action }: 
   </motion.section>;
 }
 
-function PatientDirectory({ patients, onDeletePatient, onNewAppointment, loading, error }: {
+function PatientDirectory({ patients, onCreatePatient, saving, onDeletePatient, onNewAppointment, loading, error }: {
   patients: PatientRecord[];
+  onCreatePatient: (patient: PatientRecord) => Promise<boolean>;
+  saving: boolean;
   onDeletePatient: (patientId: string) => Promise<boolean>;
   onNewAppointment: () => void;
   loading: boolean;
@@ -620,6 +641,20 @@ function PatientDirectory({ patients, onDeletePatient, onNewAppointment, loading
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All patients");
   const [selectedId, setSelectedId] = useState(patients[0]?.id ?? "");
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [patientForm, setPatientForm] = useState({
+    name: "",
+    age: "",
+    gender: "",
+    phone: "",
+    email: "",
+    bloodGroup: "",
+    department: "",
+    doctor: "",
+    status: "Scheduled" as PatientStatus,
+    diagnosis: "",
+    allergies: "",
+  });
   const [deleting, setDeleting] = useState(false);
   const seenToday = patients.filter((patient) => patient.lastVisit === formatSeedDate(0)).length;
   const admitted = patients.filter((patient) => patient.status === "Admitted").length;
@@ -640,13 +675,61 @@ function PatientDirectory({ patients, onDeletePatient, onNewAppointment, loading
       setDeleting(false);
     }
   };
+  const registerPatient = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const patient: PatientRecord = {
+      ...patientForm,
+      id: `PT-${crypto.randomUUID()}`,
+      age: Number(patientForm.age),
+      lastVisit: formatSeedDate(0),
+    };
+    if (await onCreatePatient(patient)) {
+      setSelectedId(patient.id);
+      setQuery("");
+      setStatusFilter("All patients");
+      setPatientForm({
+        name: "",
+        age: "",
+        gender: "",
+        phone: "",
+        email: "",
+        bloodGroup: "",
+        department: "",
+        doctor: "",
+        status: "Scheduled",
+        diagnosis: "",
+        allergies: "",
+      });
+      setShowRegistration(false);
+    }
+  };
 
   return <div className="patient-directory">
     <div className="dashboard-heading">
       <div><h2>Patient directory</h2><p>Search patient records and review their care details.</p></div>
-      <button className="button button-primary" onClick={onNewAppointment}><Plus size={16} /> New appointment</button>
+      <div className="patient-actions">
+        <button className="button button-outline" onClick={() => setShowRegistration((visible) => !visible)}><Plus size={16} /> Register patient</button>
+        <button className="button button-primary" onClick={onNewAppointment}><Plus size={16} /> New appointment</button>
+      </div>
     </div>
     {error && <p className="settings-error" role="alert">{error}</p>}
+    {showRegistration && <form className="panel patient-registration" onSubmit={(event) => void registerPatient(event)}>
+      <div className="form-section-title"><span className="step-number">+</span><div><h3>Register a patient</h3><p>Patient details are stored securely in your Supabase database.</p></div></div>
+      <div className="form-grid">
+        <label className="field"><span>Full name <b className="required">*</b></span><input required maxLength={200} value={patientForm.name} onChange={(event) => setPatientForm({ ...patientForm, name: event.target.value })} /></label>
+        <label className="field"><span>Age <b className="required">*</b></span><input type="number" required min={0} max={120} step={1} value={patientForm.age} onChange={(event) => setPatientForm({ ...patientForm, age: event.target.value })} /></label>
+        <label className="field"><span>Gender <b className="required">*</b></span><select required value={patientForm.gender} onChange={(event) => setPatientForm({ ...patientForm, gender: event.target.value })}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></select></label>
+        <label className="field"><span>Phone number <b className="required">*</b></span><input required maxLength={40} inputMode="tel" value={patientForm.phone} onChange={(event) => setPatientForm({ ...patientForm, phone: event.target.value })} /></label>
+        <label className="field"><span>Email</span><input type="email" maxLength={254} value={patientForm.email} onChange={(event) => setPatientForm({ ...patientForm, email: event.target.value })} /></label>
+        <label className="field"><span>Blood group <b className="required">*</b></span><select required value={patientForm.bloodGroup} onChange={(event) => setPatientForm({ ...patientForm, bloodGroup: event.target.value })}><option value="">Select blood group</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => <option key={group}>{group}</option>)}</select></label>
+        <label className="field"><span>Department <b className="required">*</b></span><input required maxLength={100} value={patientForm.department} onChange={(event) => setPatientForm({ ...patientForm, department: event.target.value })} /></label>
+        <label className="field"><span>Attending doctor <b className="required">*</b></span><input required maxLength={200} value={patientForm.doctor} onChange={(event) => setPatientForm({ ...patientForm, doctor: event.target.value })} /></label>
+        <label className="field"><span>Status <b className="required">*</b></span><select value={patientForm.status} onChange={(event) => setPatientForm({ ...patientForm, status: event.target.value as PatientStatus })}><option>Scheduled</option><option>In treatment</option><option>Admitted</option><option>Discharged</option></select></label>
+        <label className="field"><span>Diagnosis</span><input maxLength={500} value={patientForm.diagnosis} onChange={(event) => setPatientForm({ ...patientForm, diagnosis: event.target.value })} /></label>
+        <label className="field"><span>Allergies</span><input maxLength={500} value={patientForm.allergies} onChange={(event) => setPatientForm({ ...patientForm, allergies: event.target.value })} /></label>
+      </div>
+      <div className="form-actions"><button type="button" className="button button-outline" onClick={() => setShowRegistration(false)} disabled={saving}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving patient…" : "Save patient"}</button></div>
+    </form>}
     <div className="patient-kpis">
       <section className="panel patient-kpi"><span className="stat-icon blue"><Users size={17} /></span><div><b>{patients.length}</b><span>Total patients</span></div></section>
       <section className="panel patient-kpi"><span className="stat-icon purple"><CalendarDays size={17} /></span><div><b>{seenToday}</b><span>Seen today</span></div></section>
@@ -668,7 +751,7 @@ function PatientDirectory({ patients, onDeletePatient, onNewAppointment, loading
             <span className="patient-department">{patient.department}</span><span className="patient-last-visit">{patient.lastVisit}</span><span><StatusBadge value={patient.status} /></span>
           </button>)}
           {loading && <div className="patient-empty"><RefreshCw className="spin" size={22} /><b>Loading saved patients…</b></div>}
-          {!loading && filteredPatients.length === 0 && <div className="patient-empty"><Users size={22} /><b>No patients found</b><span>Try another name, ID, phone number, or status.</span></div>}
+          {!loading && filteredPatients.length === 0 && <div className="patient-empty"><Users size={22} /><b>{patients.length === 0 ? "No patients registered yet" : "No patients found"}</b><span>{patients.length === 0 ? "Select Register patient to add the first record." : "Try another name, ID, phone number, or status."}</span></div>}
         </div>
       </section>
       <aside className="panel patient-detail-panel">
