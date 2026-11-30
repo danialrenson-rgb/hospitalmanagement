@@ -28,8 +28,8 @@ npm.cmd run preview
 ## Persistence
 
 - The application opens directly to the hospital workspace; it does not require a Supabase Auth account.
-- Patients, lab orders, appointments, and hospital settings are loaded from and saved to Supabase using the public anon/publishable key.
-- Apply the migration that enables public database access so the workspace can read and write records without signing in.
+- The current public-access migration allows anonymous users to read and modify patient, lab, appointment, and hospital-setting records. Use it only with test data; do not apply it to a project containing real patient data.
+- Real patient data requires an authenticated access model with row-level security or a protected server-side API before connecting the app.
 - Never use a `service_role` key in this frontend.
 - The **Database Status** page checks Supabase connectivity. Record pages report table and row-level security errors when data access fails.
 
