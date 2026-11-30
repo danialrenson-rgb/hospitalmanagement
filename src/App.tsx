@@ -642,7 +642,6 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
   const patientsToday = patients.filter((patient) => patient.lastVisit === shortToday).length;
   const admitted = patients.filter((patient) => patient.status === "Admitted").length;
   const inTreatment = patients.filter((patient) => patient.status === "In treatment").length;
-  const discharged = patients.filter((patient) => patient.status === "Discharged").length;
   const collected = orders.filter((order) => order.payment === "Paid").reduce((sum, order) => sum + order.total, 0);
   const outstanding = orders.filter((order) => order.payment !== "Paid").reduce((sum, order) => sum + order.total, 0);
   const revenueData = getRevenueSeries(range, appointments, orders);
@@ -678,7 +677,7 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
       <button className="button button-outline" onClick={() => window.print()}><Download size={16} /> Export report</button>
     </div>
     <div className="stats-grid">
-      <StatCard title="Patients today" value={loading ? "—" : String(patientsToday)} change={loading ? "loading" : "from patient records"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>Admissions <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span><span>Discharged <b>{discharged}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
+      <StatCard title="Registered patients" value={loading ? "—" : String(patients.length)} change={loading ? "loading" : "saved in Supabase"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>New today <b>{patientsToday}</b></span><span>Admitted <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
       <StatCard title="Lab collected" value={loading ? "—" : money(collected)} change={`${orders.filter((order) => order.payment === "Paid").length} paid orders`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{orders.length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{money(collected)}</b></span></>} />
       <StatCard title="Expenses" value="Not tracked" change="Finance module not connected" trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Expense records <b>Not available</b></span><span>Tracking <b>Not configured</b></span><span>Source <b>Finance module</b></span></>} />
       <StatCard title="Lab balance due" value={loading ? "—" : money(outstanding)} change={`${orders.filter((order) => order.payment !== "Paid").length} unpaid orders`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></>} />
