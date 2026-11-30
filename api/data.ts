@@ -82,12 +82,17 @@ async function parseBody(request: Request): Promise<Record<string, unknown>> {
   if (!contentType.toLowerCase().includes("application/json")) {
     throw apiError(415, "Send a JSON request body.");
   }
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 2_000_000) throw apiError(413, "Request body is too large.");
 
+  let text: string;
   let value: unknown;
   try {
-    value = await request.json();
+    text = await request.text();
+  } catch {
+    throw apiError(400, "Could not read the request body.");
+  }
+  if (text.length > 2_000_000) throw apiError(413, "Request body is too large.");
+  try {
+    value = JSON.parse(text);
   } catch {
     throw apiError(400, "Invalid JSON request body.");
   }
@@ -232,23 +237,27 @@ async function handlePost(request: Request): Promise<Response> {
     const field = requiredString(body, "field", 20);
     if (field !== "payment" && field !== "status") throw apiError(400, "Invalid lab order field.");
 
-    const { data: current, error: readError } = await client
+    const { data: matches, error: readError } = await client
       .from("lab_orders")
-      .select("status")
+      .select("owner_id,status")
       .eq("invoice", invoice)
-      .maybeSingle();
+      .limit(2);
     if (readError) databaseFailure(readError);
-    if (!current) throw apiError(404, "Lab order not found.");
+    if (matches.length === 0) throw apiError(404, "Lab order not found.");
+    if (matches.length > 1) throw apiError(409, "Invoice is not unique. Resolve duplicate invoices before updating.");
+    const current = matches[0];
 
     const update = field === "payment"
       ? { payment: "Paid" as const }
       : { status: current.status === "Pending" ? "Sample Collected" as const : "Completed" as const };
-    const { data, error } = await client
+    const updateQuery = client
       .from("lab_orders")
       .update(update)
-      .eq("invoice", invoice)
-      .select("invoice")
-      .maybeSingle();
+      .eq("invoice", invoice);
+    const scopedUpdate = current.owner_id === null
+      ? updateQuery.is("owner_id", null)
+      : updateQuery.eq("owner_id", current.owner_id);
+    const { data, error } = await scopedUpdate.select("invoice").maybeSingle();
     if (error) databaseFailure(error);
     if (!data) throw apiError(404, "Lab order not found.");
     return respond({ success: true });
@@ -256,12 +265,22 @@ async function handlePost(request: Request): Promise<Response> {
 
   if (action === "delete-patient") {
     const id = requiredString(body, "id", 100);
-    const { data, error } = await client
+    const { data: matches, error: readError } = await client
+      .from("patients")
+      .select("owner_id")
+      .eq("id", id)
+      .limit(2);
+    if (readError) databaseFailure(readError);
+    if (matches.length === 0) throw apiError(404, "Patient not found.");
+    if (matches.length > 1) throw apiError(409, "Patient identifier is not unique.");
+    const deleteQuery = client
       .from("patients")
       .delete()
-      .eq("id", id)
-      .select("id")
-      .maybeSingle();
+      .eq("id", id);
+    const scopedDelete = matches[0].owner_id === null
+      ? deleteQuery.is("owner_id", null)
+      : deleteQuery.eq("owner_id", matches[0].owner_id);
+    const { data, error } = await scopedDelete.select("id").maybeSingle();
     if (error) databaseFailure(error);
     if (!data) throw apiError(404, "Patient not found.");
     return respond({ success: true });

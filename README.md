@@ -10,13 +10,15 @@ Requirements: Node.js 20 or newer, npm, and a Supabase project.
 npm.cmd install
 ```
 
-Create `.env.local` from `.env.example` and set the Supabase project URL and public anon/publishable key. Apply every SQL migration in `supabase/migrations/` in filename order before starting the app.
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as server-side environment variables in Vercel. Never prefix the service key with `VITE_` or put it in browser code. Apply every SQL migration in `supabase/migrations/` in filename order before deploying.
 
-Start the app:
+Run the frontend locally:
 
 ```powershell
 npm.cmd run dev
 ```
+
+The Vite dev server serves the UI only. The protected data API runs as a Vercel Function; use `npx vercel dev` for local end-to-end testing after linking the Vercel project. Keep the local server bound to your machine and never expose a server-role key through a `VITE_` variable.
 
 Create and preview a production build:
 
@@ -27,11 +29,20 @@ npm.cmd run preview
 
 ## Persistence
 
-- The application opens directly to the hospital workspace; it does not require a Supabase Auth account.
-- The current public-access migration allows anonymous users to read and modify patient, lab, appointment, and hospital-setting records. Use it only with test data; do not apply it to a project containing real patient data.
-- Real patient data requires an authenticated access model with row-level security or a protected server-side API before connecting the app.
-- Never use a `service_role` key in this frontend.
-- The **Database Status** page checks Supabase connectivity. Record pages report table and row-level security errors when data access fails.
+- The app has no Careflow sign-in screen. Vercel Authentication protects the frontend and API; set Deployment Protection to **All Deployments** and grant access only to approved hospital staff. Every Vercel user with project access can view and modify all records.
+- The browser calls a same-origin Vercel Function. Supabase service credentials remain server-side; direct anonymous and authenticated table grants are revoked by the final migration.
+- Apply `20261130000000_restrict_database_to_server_api.sql` after the other migrations. It also removes any previously created public-access policies and grants.
+- If `20261123000000_allow_public_database_access.sql` was applied before this update, apply the final migration immediately. Do not leave the database between these migrations.
+- Never put a `service_role` or secret key in frontend code or a `VITE_` variable.
+- The **Database Status** page checks server-side table access without returning patient records.
+
+### Vercel deployment requirements
+
+1. In **Project Settings → Environment Variables**, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for Production. Add the service key only as a server environment variable; do not prefix it with `VITE_`.
+2. In **Project Settings → Deployment Protection**, choose **All Deployments** with **Vercel Authentication**. Only approved hospital staff should have project access; remove public share links and automation bypasses.
+3. Apply the migrations in order, then redeploy. The final migration revokes direct `anon` and `authenticated` table access.
+
+Vercel Authentication is the access gate in this design, so users still sign in to Vercel. There are no separate staff roles or per-user database audit identities; all approved Vercel users have full workspace access.
 
 ## Included workflows
 
