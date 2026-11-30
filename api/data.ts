@@ -128,8 +128,9 @@ function validateLabItems(value: unknown): value is Json {
 }
 
 function databaseFailure(error: { code?: string | null }): never {
-  console.error("Protected Supabase database operation failed:", error.code ?? "unknown error");
-  throw apiError(503, "The database operation failed. Check the Supabase schema and server configuration.");
+  const code = error.code ?? "unknown error";
+  console.error("Protected Supabase database operation failed:", code);
+  throw apiError(503, `The database operation failed (${code}). Check the Supabase schema and server configuration.`);
 }
 
 async function handleGet(request: Request): Promise<Response> {

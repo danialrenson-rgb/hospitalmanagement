@@ -378,7 +378,8 @@ function HospitalWorkspace() {
       showNotice("Hospital settings saved to Supabase.");
     } catch (error) {
       console.error("Could not save hospital settings to Supabase:", error);
-      setSettingsError("Could not save settings to Supabase. Check your connection and account permissions, then try again.");
+      const message = error instanceof Error ? error.message : "Unknown error.";
+      setSettingsError(`Could not save settings to Supabase: ${message}`);
     } finally {
       setSettingsSaving(false);
     }
