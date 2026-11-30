@@ -1,80 +1,69 @@
-import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+type Tables = Database["public"]["Tables"];
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+export type WorkspaceRecords = {
+  patients: Tables["patients"]["Row"][];
+  labOrders: Tables["lab_orders"]["Row"][];
+  appointments: Tables["appointments"]["Row"][];
+};
 
-const client = isSupabaseConfigured
-  ? createClient<Database>(supabaseUrl, supabaseKey)
-  : null;
+export type HospitalSettingsRecord = Tables["hospital_settings"]["Row"];
 
 export type DatabaseConnectionResult =
   | { status: "connected"; message: string }
   | { status: "disconnected"; message: string }
   | { status: "not_configured"; message: string };
 
-export async function checkDatabaseConnection(): Promise<DatabaseConnectionResult> {
-  if (!isSupabaseConfigured || !supabaseUrl || !supabaseKey) {
-    return {
-      status: "not_configured",
-      message: "Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in the deployment environment, then rebuild.",
-    };
-  }
-
-  let endpoint: string;
-  try {
-    endpoint = new URL("/auth/v1/health", supabaseUrl).toString();
-  } catch (error) {
-    console.error("Invalid Supabase URL:", error);
-    return { status: "disconnected", message: "VITE_SUPABASE_URL is not a valid URL." };
-  }
-
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 10000);
-  try {
-    const response = await fetch(endpoint, {
-      headers: {
-        apikey: supabaseKey,
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-
-    if (response.ok) {
-      return { status: "connected", message: "Supabase is reachable. Database tables and data access were not checked." };
-    }
-
-    const body: unknown = await response.json().catch(() => null);
-    const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : "";
-    const detail = body && typeof body === "object" && "message" in body && typeof body.message === "string" ? body.message : "";
-    console.error("Supabase database check returned an error:", {
-      status: response.status,
-      code: code || undefined,
-      message: detail || response.statusText,
-    });
-
-    return {
-      status: "disconnected",
-      message: response.status === 401
-        ? "Supabase rejected the public API key. Check the project URL and publishable/anon key."
-        : detail || `Supabase returned HTTP ${response.status}. Check the project URL and publishable/anon key.`,
-    };
-  } catch (error) {
-    console.error("Could not reach Supabase:", error);
-    const message = error instanceof Error && error.name === "AbortError"
-      ? "The database check timed out after 10 seconds."
-      : "Could not reach Supabase. Check the URL, network, and deployment environment variables.";
-    return { status: "disconnected", message };
-  } finally {
-    window.clearTimeout(timeout);
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function getSupabaseClient() {
-  if (!client) {
-    throw new Error("Supabase is not configured. Set the required VITE_SUPABASE environment variables.");
+async function requestApi<T>(action: string, payload?: unknown): Promise<T> {
+  const response = await fetch(`/api/data?action=${encodeURIComponent(action)}`, {
+    method: payload === undefined ? "GET" : "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: payload === undefined ? undefined : { "Content-Type": "application/json" },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new Error("The protected Supabase API is unavailable. Check Vercel access and deployment settings.");
   }
-  return client;
+
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const message = isRecord(result) && typeof result.error === "string"
+      ? result.error
+      : `The protected Supabase API returned HTTP ${response.status}.`;
+    throw new Error(message);
+  }
+
+  return result as T;
+}
+
+export function getWorkspaceRecords() {
+  return requestApi<WorkspaceRecords>("workspace");
+}
+
+export function getHospitalSettings() {
+  return requestApi<HospitalSettingsRecord | null>("settings");
+}
+
+export function postDatabaseAction<T>(action: string, payload: unknown) {
+  return requestApi<T>(action, payload);
+}
+
+export async function checkDatabaseConnection(): Promise<DatabaseConnectionResult> {
+  try {
+    return await requestApi<DatabaseConnectionResult>("health");
+  } catch (error) {
+    console.error("Could not check the protected Supabase API:", error);
+    return {
+      status: "disconnected",
+      message: error instanceof Error ? error.message : "Could not reach the protected Supabase API.",
+    };
+  }
 }

@@ -12,7 +12,9 @@ import {
   Tooltip, XAxis, YAxis,
 } from "recharts";
 import type { Json } from "./database.types";
-import { checkDatabaseConnection, getSupabaseClient, isSupabaseConfigured } from "./supabase";
+import {
+  checkDatabaseConnection, getHospitalSettings, getWorkspaceRecords, postDatabaseAction,
+} from "./supabase";
 
 type Page = "Dashboard" | "Take New Appointment" | "Take Lab Order" | "Lab Order Records" | "Prescription" | "App Users" | "Master Data" | "Database Status" | "Patients & EMR" | "Doctor Scheduling" | "IPD & Bed Management" | "Billing & Invoicing" | "Pharmacy & Inventory" | "Reports & Analytics" | "Emergency & Casualty" | "Radiology & Imaging" | "Operation Theatre" | "Nurse Station" | "Blood Bank" | "Ambulance & Transport" | "HR & Payroll" | "Accounts & Finance" | "Notifications" | "Patient Portal" | "Queue Display" | "Audit & Security" | "Branches & Languages";
 type LabStatus = "Pending" | "Sample Collected" | "Completed";
@@ -175,15 +177,6 @@ function HospitalWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setPatients([]);
-      setOrders([]);
-      setAppointments([]);
-      setRecordsLoading(false);
-      setRecordsError("");
-      return;
-    }
-
     let active = true;
     setPatients([]);
     setOrders([]);
@@ -192,18 +185,10 @@ function HospitalWorkspace() {
     setRecordsError("");
     void (async () => {
       try {
-        const client = getSupabaseClient();
-        const [patientsResult, ordersResult, appointmentsResult] = await Promise.all([
-          client.from("patients").select("*").order("created_at", { ascending: false }),
-          client.from("lab_orders").select("*").order("created_at", { ascending: false }),
-          client.from("appointments").select("*").order("visit_date", { ascending: false }).order("created_at", { ascending: false }),
-        ]);
-        if (patientsResult.error) throw patientsResult.error;
-        if (ordersResult.error) throw ordersResult.error;
-        if (appointmentsResult.error) throw appointmentsResult.error;
+        const records = await getWorkspaceRecords();
         if (!active) return;
 
-        setPatients(patientsResult.data.map((record) => {
+        setPatients(records.patients.map((record) => {
           if (!isPatientStatus(record.status)) throw new Error(`Unknown patient status: ${record.status}`);
           return {
             id: record.id,
@@ -221,7 +206,7 @@ function HospitalWorkspace() {
             allergies: record.allergies,
           };
         }));
-        setOrders(ordersResult.data.map((order) => {
+        setOrders(records.labOrders.map((order) => {
           if (!isLabStatus(order.status) || !isPaymentStatus(order.payment)) {
             throw new Error(`Unknown status for lab order ${order.invoice}`);
           }
@@ -237,7 +222,7 @@ function HospitalWorkspace() {
             status: order.status,
           };
         }));
-        setAppointments(appointmentsResult.data.map((appointment) => ({
+        setAppointments(records.appointments.map((appointment) => ({
           id: appointment.id,
           patientName: appointment.patient_name,
           phone: appointment.phone,
@@ -269,25 +254,12 @@ function HospitalWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setHospitalSettings(defaultHospitalSettings);
-      setSettingsLoading(false);
-      setSettingsError("");
-      return;
-    }
-
     let active = true;
     setSettingsLoading(true);
     setSettingsError("");
     void (async () => {
       try {
-        const { data, error } = await getSupabaseClient()
-          .from("hospital_settings")
-          .select("hospital_name, username, logo_data_url")
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (error) throw error;
+        const data = await getHospitalSettings();
         if (active && data) {
           setHospitalSettings({
             hospitalName: data.hospital_name,
@@ -322,25 +294,9 @@ function HospitalWorkspace() {
     setOrderSaving(true);
     setRecordsError("");
     try {
-      if (isSupabaseConfigured) {
-        const { error } = await getSupabaseClient().from("lab_orders").insert({
-          invoice: order.invoice,
-          date: order.date,
-          patient: order.patient,
-          phone: order.phone,
-          total: order.total,
-          discount: order.discount,
-          items: order.items,
-          payment: order.payment,
-          status: order.status,
-        });
-        if (error) throw error;
-        setOrders((current) => [order, ...current]);
-        showNotice("Lab order saved to Supabase.");
-      } else {
-        setOrders((current) => [order, ...current]);
-        showNotice("Lab order created for this session.");
-      }
+      await postDatabaseAction("create-lab-order", { order });
+      setOrders((current) => [order, ...current]);
+      showNotice("Lab order saved to Supabase.");
       changePage("Lab Order Records");
     } catch (error) {
       console.error("Could not save lab order to Supabase:", error);
@@ -353,43 +309,25 @@ function HospitalWorkspace() {
     setAppointmentSaving(true);
     setRecordsError("");
     try {
-      if (isSupabaseConfigured) {
-        const { data, error } = await getSupabaseClient()
-          .from("appointments")
-          .insert({
-            patient_name: appointment.patientName,
-            phone: appointment.phone,
-            age_years: appointment.ageYears,
-            age_months: appointment.ageMonths,
-            age_days: appointment.ageDays,
-            gender: appointment.gender,
-            doctor: appointment.doctor,
-            visit_date: appointment.visitDate,
-            consultation_type: appointment.consultationType,
-            fee: appointment.fee,
-          })
-          .select("*")
-          .single();
-        if (error) throw error;
-        setAppointments((current) => [{
-          ...appointment,
-          id: data.id,
-          patientName: data.patient_name,
-          phone: data.phone,
-          ageYears: data.age_years,
-          ageMonths: data.age_months,
-          ageDays: data.age_days,
-          gender: data.gender,
-          doctor: data.doctor,
-          visitDate: data.visit_date,
-          consultationType: data.consultation_type,
-          fee: Number(data.fee),
-        }, ...current]);
-        showNotice("Appointment saved to Supabase.");
-      } else {
-        setAppointments((current) => [{ ...appointment, id: crypto.randomUUID() }, ...current]);
-        showNotice("Appointment confirmed for this session.");
-      }
+      const data = await postDatabaseAction<AppointmentRecord & { patient_name: string; age_years: number; age_months: number; age_days: number; visit_date: string; consultation_type: string }>(
+        "create-appointment",
+        { appointment },
+      );
+      setAppointments((current) => [{
+        ...appointment,
+        id: data.id,
+        patientName: data.patient_name,
+        phone: data.phone,
+        ageYears: data.age_years,
+        ageMonths: data.age_months,
+        ageDays: data.age_days,
+        gender: data.gender,
+        doctor: data.doctor,
+        visitDate: data.visit_date,
+        consultationType: data.consultation_type,
+        fee: Number(data.fee),
+      }, ...current]);
+      showNotice("Appointment saved to Supabase.");
       changePage("Doctor Scheduling");
     } catch (error) {
       console.error("Could not save appointment to Supabase:", error);
@@ -404,71 +342,37 @@ function HospitalWorkspace() {
     const updatedOrder = field === "payment"
       ? { ...currentOrder, payment: "Paid" as const }
       : { ...currentOrder, status: currentOrder.status === "Pending" ? "Sample Collected" as const : "Completed" as const };
-    if (isSupabaseConfigured) {
-      try {
-        const { data, error } = await getSupabaseClient()
-          .from("lab_orders")
-          .update(field === "payment" ? { payment: updatedOrder.payment } : { status: updatedOrder.status })
-          .eq("invoice", invoice)
-          .select("invoice")
-          .maybeSingle();
-        if (error) throw error;
-        if (!data) throw new Error(`Lab order ${invoice} was not found or cannot be updated.`);
-        setRecordsError("");
-      } catch (error) {
-        console.error(`Could not update lab order ${invoice} in Supabase:`, error);
-        setRecordsError(`Could not update lab order ${invoice} in Supabase. Check your connection and account permissions, then try again.`);
-        return false;
-      }
+    try {
+      await postDatabaseAction("update-lab-order", { invoice, field });
+      setRecordsError("");
+    } catch (error) {
+      console.error(`Could not update lab order ${invoice} in Supabase:`, error);
+      setRecordsError(`Could not update lab order ${invoice} in Supabase. Check your connection and account permissions, then try again.`);
+      return false;
     }
     setOrders((current) => current.map((order) => order.invoice === invoice ? updatedOrder : order));
-    if (!isSupabaseConfigured) showNotice("Order updated for this session.");
     return true;
   };
   const deletePatient = async (patientId: string) => {
     const patient = patients.find((record) => record.id === patientId);
     if (!patient) return false;
-    if (isSupabaseConfigured) {
-      try {
-        const { data, error } = await getSupabaseClient()
-          .from("patients")
-          .delete()
-          .eq("id", patientId)
-          .select("id")
-          .maybeSingle();
-        if (error) throw error;
-        if (!data) throw new Error(`Patient ${patientId} was not found or cannot be deleted.`);
-        setRecordsError("");
-      } catch (error) {
-        console.error(`Could not delete patient ${patientId} from Supabase:`, error);
-        setRecordsError(`Could not delete ${patient.name} from Supabase. Check your connection and account permissions, then try again.`);
-        return false;
-      }
+    try {
+      await postDatabaseAction("delete-patient", { id: patientId });
+      setRecordsError("");
+    } catch (error) {
+      console.error(`Could not delete patient ${patientId} from Supabase:`, error);
+      setRecordsError(`Could not delete ${patient.name} from Supabase. Check your connection and account permissions, then try again.`);
+      return false;
     }
     setPatients((current) => current.filter((record) => record.id !== patientId));
     showNotice(`${patient.name} was deleted from Supabase.`);
     return true;
   };
   const saveHospitalSettings = async (settings: HospitalSettings) => {
-    if (!isSupabaseConfigured) {
-      setHospitalSettings(settings);
-      showNotice("Hospital settings saved for this session.");
-      return;
-    }
-
     setSettingsSaving(true);
     setSettingsError("");
     try {
-      const { error } = await getSupabaseClient()
-        .from("hospital_settings")
-        .upsert({
-          user_id: "00000000-0000-0000-0000-000000000000",
-          hospital_name: settings.hospitalName,
-          username: settings.username,
-          logo_data_url: settings.logoDataUrl,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" });
-      if (error) throw error;
+      await postDatabaseAction("save-settings", { settings });
       setHospitalSettings(settings);
       showNotice("Hospital settings saved to Supabase.");
     } catch (error) {
