@@ -54,7 +54,7 @@ Vercel Authentication is the access gate in this design, so users still sign in 
 
 ## Included workflows
 
-- **Dashboard:** patient, appointment, department, lab, and revenue summaries are derived from saved Supabase records. Expenses and bed availability are clearly marked unavailable until those modules are implemented.
+- **Dashboard:** patient, appointment, department, lab, and recorded-charge summaries are derived from saved Supabase records. Expenses and bed availability are clearly marked unavailable until those modules are implemented.
 - **OPD appointments:** patient lookup uses saved patient records; doctors and fees come from Supabase. Appointments are saved and shown under **Doctor Scheduling**.
 - **Lab orders:** the searchable test catalog and rates come from Supabase. Orders, selected tests, and updates are saved to Supabase.
 - **Lab records:** records load from Supabase. Search, filters, payment collection, status progression, pagination, and invoice download are available.
