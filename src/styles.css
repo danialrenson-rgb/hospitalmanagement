@@ -464,6 +464,8 @@ td { padding: 11px 12px; border-top: 1px solid var(--line); color: var(--muted);
   .dashboard-bottom { grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }.lab-summary-panel { grid-column: auto; }
   .quick-actions { flex-wrap: wrap; }.quick-actions > span { width: 100%; }.footer { padding: 14px 16px 18px; gap: 8px; flex-wrap: wrap; }.footer span:nth-child(2) { order: 2; width: 100%; }.footer button { margin-left: auto; }
   .workflow-layout, .lab-workflow { grid-template-columns: 1fr; gap: 10px; }
+  .catalog-grid { grid-template-columns: 1fr; }
+  .catalog-form-grid { grid-template-columns: 1fr 1fr; }
   .workflow-aside, .order-aside { padding-top: 0; grid-template-columns: 1fr 1fr; }
   .workflow-aside .info-note { grid-column: 1 / -1; }
   .order-aside { display: block; }.order-summary { margin-top: 0; }
@@ -503,6 +505,8 @@ td { padding: 11px 12px; border-top: 1px solid var(--line); color: var(--muted);
   .patient-table-header, .patient-row { padding-left: 12px; padding-right: 12px; }
   .patient-row .status-badge { padding: 5px 6px; font-size: 7px; }
   .patient-detail-panel { padding: 14px; }
+  .catalog-item { align-items: flex-start; flex-direction: column; }
+  .catalog-form-grid { grid-template-columns: 1fr; }
 }
 @media print {
   .topbar, .hero-head, .nav-wrap, .footer, .button, .quick-actions { display: none !important; }
