@@ -4,7 +4,7 @@ import {
   Activity, ArrowDownRight, ArrowUpRight, BedDouble, Bell, CalendarDays, Check, Database,
   ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, Clock3,
   Download, Droplet, FlaskConical, HeartPulse, LayoutDashboard, Mail, Menu, RefreshCw,
-  Moon, MoreHorizontal, Phone, Plus, Search, Settings, ShieldCheck, Sun,
+  Moon, Phone, Plus, Search, Settings, ShieldCheck, Sun,
   Trash2, UserRound, Users, Wallet, X,
 } from "lucide-react";
 import {
@@ -27,6 +27,71 @@ type HospitalSettings = {
   username: string;
   logoDataUrl: string;
 };
+function dateKey(value: string): string | null {
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = isoDate
+    ? new Date(Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3]))
+    : new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getRevenueSeries(
+  range: string,
+  appointments: AppointmentRecord[],
+  orders: LabOrder[],
+): { day: string; revenue: number }[] {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const todayDate = new Date(year, month, now.getDate());
+  const buckets: { key: string; day: string }[] = [];
+
+  if (range === "This year") {
+    for (let monthIndex = 0; monthIndex < 12; monthIndex += 1) {
+      const date = new Date(year, monthIndex, 1);
+      buckets.push({
+        key: `${year}-${String(monthIndex + 1).padStart(2, "0")}`,
+        day: new Intl.DateTimeFormat("en-US", { month: "short" }).format(date),
+      });
+    }
+  } else {
+    let start: Date;
+    let dayCount: number;
+    if (range === "This month") {
+      start = new Date(year, month, 1);
+      dayCount = new Date(year, month + 1, 0).getDate();
+    } else {
+      const weekday = (todayDate.getDay() + 6) % 7;
+      start = new Date(year, month, todayDate.getDate() - weekday);
+      dayCount = 7;
+    }
+    for (let index = 0; index < dayCount; index += 1) {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      buckets.push({
+        key: dateKey(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`) ?? "",
+        day: range === "This week"
+          ? new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)
+          : String(date.getDate()),
+      });
+    }
+  }
+
+  const totals = new Map(buckets.map((bucket) => [bucket.key, 0]));
+  for (const appointment of appointments) {
+    const key = dateKey(appointment.visitDate);
+    if (!key) continue;
+    const bucketKey = range === "This year" ? key.slice(0, 7) : key;
+    if (totals.has(bucketKey)) totals.set(bucketKey, (totals.get(bucketKey) ?? 0) + appointment.fee);
+  }
+  for (const order of orders) {
+    const key = dateKey(order.date);
+    if (!key) continue;
+    const bucketKey = range === "This year" ? key.slice(0, 7) : key;
+    if (totals.has(bucketKey)) totals.set(bucketKey, (totals.get(bucketKey) ?? 0) + order.total);
+  }
+  return buckets.map(({ key, day }) => ({ day, revenue: totals.get(key) ?? 0 }));
+}
 
 const defaultHospitalSettings: HospitalSettings = {
   hospitalName: "Careflow Hospital",
@@ -110,21 +175,6 @@ const navigation: { name: string; icon: typeof LayoutDashboard; items?: Page[] }
   { name: "Database Status", icon: Database },
 ];
 
-const revenueData = [
-  { day: "Mon", revenue: 4200, expense: 2600 }, { day: "Tue", revenue: 5100, expense: 3100 },
-  { day: "Wed", revenue: 4600, expense: 2800 }, { day: "Thu", revenue: 6200, expense: 3900 },
-  { day: "Fri", revenue: 5700, expense: 3200 }, { day: "Sat", revenue: 7100, expense: 4100 },
-  { day: "Sun", revenue: 6500, expense: 3700 },
-];
-const flowData = [
-  { day: "Mon", patients: 42 }, { day: "Tue", patients: 58 }, { day: "Wed", patients: 49 },
-  { day: "Thu", patients: 72 }, { day: "Fri", patients: 61 }, { day: "Sat", patients: 84 },
-  { day: "Sun", patients: 68 },
-];
-const departmentData = [
-  { name: "General", value: 38, color: "#72baff" }, { name: "Cardiology", value: 24, color: "#cda4f5" },
-  { name: "Neurology", value: 20, color: "#7cdbc4" }, { name: "Pediatrics", value: 18, color: "#ffca86" },
-];
 const services = [
   { name: "Complete Blood Count (CBC)", category: "Pathology", rate: 45 },
   { name: "Lipid Profile", category: "Pathology", rate: 65 },
@@ -470,7 +520,7 @@ function HospitalWorkspace() {
         <main className="main-content">
         <AnimatePresence mode="wait">
           <motion.div key={page} className="page-transition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
-            {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} />}
+            {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} appointments={appointments} loading={recordsLoading} />}
             {page === "Patients & EMR" && <PatientDirectory patients={patients} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
             {page === "Take New Appointment" && <AppointmentPage onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}
@@ -570,49 +620,83 @@ function SectionHeading({ title, subtitle, action }: { title: string; subtitle?:
   return <div className="section-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>;
 }
 
-function DashboardPage({ range, setRange, changePage, orders, patients }: { range: string; setRange: (value: string) => void; changePage: (page: Page) => void; orders: LabOrder[]; patients: PatientRecord[] }) {
+function DashboardPage({ range, setRange, changePage, orders, patients, appointments, loading }: {
+  range: string;
+  setRange: (value: string) => void;
+  changePage: (page: Page) => void;
+  orders: LabOrder[];
+  patients: PatientRecord[];
+  appointments: AppointmentRecord[];
+  loading: boolean;
+}) {
   const patientsToday = patients.filter((patient) => patient.lastVisit === shortToday).length;
   const admitted = patients.filter((patient) => patient.status === "Admitted").length;
   const inTreatment = patients.filter((patient) => patient.status === "In treatment").length;
   const discharged = patients.filter((patient) => patient.status === "Discharged").length;
   const collected = orders.filter((order) => order.payment === "Paid").reduce((sum, order) => sum + order.total, 0);
   const outstanding = orders.filter((order) => order.payment !== "Paid").reduce((sum, order) => sum + order.total, 0);
+  const revenueData = getRevenueSeries(range, appointments, orders);
+  const revenueTotal = revenueData.reduce((sum, item) => sum + item.revenue, 0);
+  const todayKey = dateKey(todayInput);
+  const flowData = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index);
+    const key = dateKey(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`);
+    return {
+      day: new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date),
+      patients: appointments.filter((appointment) => dateKey(appointment.visitDate) === key).length,
+    };
+  });
+  const flowTotal = flowData.reduce((sum, item) => sum + item.patients, 0);
+  const departmentCounts = new Map<string, number>();
+  for (const patient of patients) {
+    if (patient.status !== "In treatment") continue;
+    const department = patient.department.trim() || "Unassigned";
+    departmentCounts.set(department, (departmentCounts.get(department) ?? 0) + 1);
+  }
+  const departmentTotal = Array.from(departmentCounts.values()).reduce((sum, count) => sum + count, 0);
+  const departmentColors = ["#72baff", "#cda4f5", "#7cdbc4", "#ffca86", "#f38f9e", "#8b9cf5"];
+  const departmentData = Array.from(departmentCounts, ([name, count], index) => ({
+    name,
+    count,
+    value: departmentTotal ? count / departmentTotal * 100 : 0,
+    color: departmentColors[index % departmentColors.length],
+  }));
+  const todayOrders = orders.filter((order) => dateKey(order.date) === todayKey);
   return <>
     <div className="dashboard-heading">
       <div><h2>Overview</h2><p>A snapshot of your hospital's performance today.</p></div>
       <button className="button button-outline" onClick={() => window.print()}><Download size={16} /> Export report</button>
     </div>
     <div className="stats-grid">
-      <StatCard title="Patients today" value={String(patientsToday)} change="live" trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>Admissions <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span><span>Discharged <b>{discharged}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
-      <StatCard title="Collected" value={money(collected)} change={`${orders.filter((order) => order.payment === "Paid").length} invoices`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{orders.length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{money(collected)}</b></span></>} />
-      <StatCard title="Expense" value={money(0)} change="not connected" trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Expense records <b>0</b></span><span>Tracking <b>Not configured</b></span><span>Source <b>Finance module</b></span></>} />
-      <StatCard title="Due not collected" value={money(outstanding)} change={`${orders.filter((order) => order.payment !== "Paid").length} invoices`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></>} />
+      <StatCard title="Patients today" value={loading ? "—" : String(patientsToday)} change={loading ? "loading" : "from patient records"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>Admissions <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span><span>Discharged <b>{discharged}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
+      <StatCard title="Lab collected" value={loading ? "—" : money(collected)} change={`${orders.filter((order) => order.payment === "Paid").length} paid orders`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{orders.length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{money(collected)}</b></span></>} />
+      <StatCard title="Expenses" value="Not tracked" change="Finance module not connected" trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Expense records <b>Not available</b></span><span>Tracking <b>Not configured</b></span><span>Source <b>Finance module</b></span></>} />
+      <StatCard title="Lab balance due" value={loading ? "—" : money(outstanding)} change={`${orders.filter((order) => order.payment !== "Paid").length} unpaid orders`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></>} />
     </div>
     <div className="dashboard-charts">
       <section className="panel chart-panel revenue-panel">
-        <div className="panel-heading"><div><h3>Revenue vs. expenses</h3><p>Keep an eye on your financial health</p></div><select value={range} onChange={(event) => setRange(event.target.value)} aria-label="Chart date range"><option>This week</option><option>This month</option><option>This year</option></select></div>
-        <div className="chart-legend"><span><i className="legend-blue" /> Revenue</span><span><i className="legend-purple" /> Expenses</span><strong>$42,680 <small>total revenue</small></strong></div>
-        <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={revenueData} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#74baff" stopOpacity={0.2} /><stop offset="95%" stopColor="#74baff" stopOpacity={0} /></linearGradient><linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#cda4f5" stopOpacity={0.18} /><stop offset="95%" stopColor="#cda4f5" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 5" vertical={false} stroke="var(--line)" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={(value: number) => `$${value / 1000}k`} /><Tooltip formatter={(value) => money(Number(value))} contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /><Area type="monotone" dataKey="revenue" stroke="#6ab8ff" strokeWidth={2.5} fill="url(#revenueFill)" /><Area type="monotone" dataKey="expense" stroke="#cfa3f6" strokeWidth={2.5} fill="url(#expenseFill)" /></AreaChart></ResponsiveContainer></div>
+        <div className="panel-heading"><div><h3>Revenue by date</h3><p>Appointment fees and lab-order totals from Supabase</p></div><select value={range} onChange={(event) => setRange(event.target.value)} aria-label="Chart date range"><option>This week</option><option>This month</option><option>This year</option></select></div>
+        <div className="chart-legend"><span><i className="legend-blue" /> Revenue</span><strong>{loading ? "—" : money(revenueTotal)} <small>selected period</small></strong></div>
+        <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={revenueData} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#74baff" stopOpacity={0.2} /><stop offset="95%" stopColor="#74baff" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 5" vertical={false} stroke="var(--line)" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={(value: number) => value >= 1000 ? `$${(value / 1000).toFixed(1)}k` : `$${value}`} /><Tooltip formatter={(value) => money(Number(value))} contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /><Area type="monotone" dataKey="revenue" stroke="#6ab8ff" strokeWidth={2.5} fill="url(#revenueFill)" /></AreaChart></ResponsiveContainer></div>
       </section>
       <section className="panel chart-panel patient-panel">
-        <div className="panel-heading"><div><h3>Patient flow</h3><p>Patients seen over the last 7 days</p></div><button className="subtle-icon" aria-label="More patient flow options"><MoreHorizontal size={19} /></button></div>
-        <div className="flow-summary"><b>434</b><span>total visits this week</span><em><ArrowUpRight size={13} /> 10.4%</em></div>
-        <div className="chart-area small-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={flowData} margin={{ top: 10, right: 3, left: -26, bottom: 0 }}><defs><linearGradient id="flowFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#a5d6ff" stopOpacity={0.36} /><stop offset="100%" stopColor="#a5d6ff" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 5" vertical={false} stroke="var(--line)" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 10 }} /><Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /><Area type="monotone" dataKey="patients" stroke="#6ab8ff" strokeWidth={2.5} fill="url(#flowFill)" /></AreaChart></ResponsiveContainer></div>
+        <div className="panel-heading"><div><h3>Appointments</h3><p>Scheduled visits over the last 7 days</p></div><button className="text-button" onClick={() => changePage("Doctor Scheduling")}>View all <ChevronRight size={15} /></button></div>
+        <div className="flow-summary"><b>{loading ? "—" : flowTotal}</b><span>appointments this week</span></div>
+        <div className="chart-area small-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={flowData} margin={{ top: 10, right: 3, left: -26, bottom: 0 }}><defs><linearGradient id="flowFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#a5d6ff" stopOpacity={0.36} /><stop offset="100%" stopColor="#a5d6ff" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 5" vertical={false} stroke="var(--line)" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 10 }} /><Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /><Area type="monotone" dataKey="patients" name="Appointments" stroke="#6ab8ff" strokeWidth={2.5} fill="url(#flowFill)" /></AreaChart></ResponsiveContainer></div>
       </section>
     </div>
     <div className="dashboard-bottom">
       <section className="panel departments-panel">
-        <div className="panel-heading"><div><h3>Department load</h3><p>Patients currently being seen</p></div><button className="text-button" onClick={() => changePage("Reports & Analytics")}>View report <ChevronRight size={15} /></button></div>
-        <div className="department-content"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={departmentData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={66} paddingAngle={4} stroke="none">{departmentData.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip contentStyle={{ borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /></PieChart></ResponsiveContainer><div className="donut-center"><b>126</b><small>patients</small></div></div><div className="department-legend">{departmentData.map((item) => <div key={item.name}><span><i style={{ background: item.color }} />{item.name}</span><b>{item.value}%</b></div>)}</div></div>
+        <div className="panel-heading"><div><h3>Department load</h3><p>Patients currently in treatment</p></div><button className="text-button" onClick={() => changePage("Patients & EMR")}>View patients <ChevronRight size={15} /></button></div>
+        <div className="department-content"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={departmentData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={66} paddingAngle={4} stroke="none">{departmentData.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip formatter={(value) => `${Number(value).toFixed(1)}%`} contentStyle={{ borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)", fontFamily: "Urbanist" }} /></PieChart></ResponsiveContainer><div className="donut-center"><b>{loading ? "—" : departmentTotal}</b><small>patients</small></div></div><div className="department-legend">{departmentData.length > 0 ? departmentData.map((item) => <div key={item.name}><span><i style={{ background: item.color }} />{item.name}</span><b>{item.count} ({Math.round(item.value)}%)</b></div>) : <div className="dashboard-data-empty">No patients currently in treatment.</div>}</div></div>
       </section>
       <section className="panel beds-panel">
-        <div className="panel-heading"><div><h3>Available beds</h3><p>Live occupancy across all wards</p></div><BedDouble size={18} className="heading-icon" /></div>
-        <div className="bed-total"><b>32</b><span>of 86 beds available</span><span className="occupancy"><i /> 63% occupied</span></div>
-        <div className="bed-rows">{[["General", 14, 36], ["ICU", 5, 16], ["Private", 9, 22], ["Emergency", 4, 12]].map(([ward, free, total]) => <div className="bed-row" key={ward}><span>{ward}</span><div className="bed-track"><i style={{ width: `${(Number(free) / Number(total)) * 100}%` }} /></div><b>{free}<small>/{total}</small></b></div>)}</div>
+        <div className="panel-heading"><div><h3>Bed occupancy</h3><p>Live ward availability</p></div><BedDouble size={18} className="heading-icon" /></div>
+        <div className="dashboard-data-empty">Bed availability isn’t connected to Supabase yet.</div>
       </section>
       <section className="panel lab-summary-panel">
-        <div className="panel-heading"><div><h3>Lab reports today</h3><p>Test results and samples</p></div><button className="text-button" onClick={() => changePage("Lab Order Records")}>View all <ChevronRight size={15} /></button></div>
-        <div className="lab-status-list"><div><span className="status-icon pending"><Clock3 size={15} /></span><span>Pending</span><b>{orders.filter((order) => order.status === "Pending").length}</b></div><div><span className="status-icon collected"><FlaskConical size={15} /></span><span>Sample collected</span><b>{orders.filter((order) => order.status === "Sample Collected").length}</b></div><div><span className="status-icon complete"><Check size={15} /></span><span>Completed</span><b>{orders.filter((order) => order.status === "Completed").length}</b></div></div>
+        <div className="panel-heading"><div><h3>Lab orders today</h3><p>Order status from Supabase</p></div><button className="text-button" onClick={() => changePage("Lab Order Records")}>View all <ChevronRight size={15} /></button></div>
+        <div className="lab-status-list"><div><span className="status-icon pending"><Clock3 size={15} /></span><span>Pending</span><b>{todayOrders.filter((order) => order.status === "Pending").length}</b></div><div><span className="status-icon collected"><FlaskConical size={15} /></span><span>Sample collected</span><b>{todayOrders.filter((order) => order.status === "Sample Collected").length}</b></div><div><span className="status-icon complete"><Check size={15} /></span><span>Completed</span><b>{todayOrders.filter((order) => order.status === "Completed").length}</b></div></div>
         <button className="button button-light full-button" onClick={() => changePage("Take Lab Order")}><Plus size={16} /> Create lab order</button>
       </section>
     </div>
