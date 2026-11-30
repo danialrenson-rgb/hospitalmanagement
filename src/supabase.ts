@@ -6,10 +6,14 @@ export type WorkspaceRecords = {
   patients: Tables["patients"]["Row"][];
   labOrders: Tables["lab_orders"]["Row"][];
   appointments: Tables["appointments"]["Row"][];
+  doctors: Tables["doctors"]["Row"][];
+  labServices: Tables["lab_services"]["Row"][];
 };
 
 export type HospitalSettingsRecord = Tables["hospital_settings"]["Row"];
 export type SavedAppointment = Tables["appointments"]["Row"];
+export type DoctorRecord = Tables["doctors"]["Row"];
+export type LabServiceRecord = Tables["lab_services"]["Row"];
 
 export type DatabaseConnectionResult =
   | { status: "connected"; message: string }

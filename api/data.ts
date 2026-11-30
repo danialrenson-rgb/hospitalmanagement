@@ -144,18 +144,24 @@ async function handleGet(request: Request): Promise<Response> {
   }
 
   if (action === "workspace") {
-    const [patients, labOrders, appointments] = await Promise.all([
+    const [patients, labOrders, appointments, doctors, labServices] = await Promise.all([
       client.from("patients").select("*").order("created_at", { ascending: false }),
       client.from("lab_orders").select("*").order("created_at", { ascending: false }),
       client.from("appointments").select("*").order("visit_date", { ascending: false }).order("created_at", { ascending: false }),
+      client.from("doctors").select("*").order("name"),
+      client.from("lab_services").select("*").order("category").order("name"),
     ]);
     if (patients.error) databaseFailure(patients.error);
     if (labOrders.error) databaseFailure(labOrders.error);
     if (appointments.error) databaseFailure(appointments.error);
+    if (doctors.error) databaseFailure(doctors.error);
+    if (labServices.error) databaseFailure(labServices.error);
     return respond({
       patients: patients.data,
       labOrders: labOrders.data,
       appointments: appointments.data,
+      doctors: doctors.data,
+      labServices: labServices.data,
     });
   }
 
@@ -236,6 +242,49 @@ async function handlePost(request: Request): Promise<Response> {
     });
     if (error) databaseFailure(error);
     return respond({ success: true }, 201);
+  }
+
+  if (action === "save-doctor") {
+    if (!isRecord(body.doctor)) throw apiError(400, "Invalid doctor.");
+    const doctor = body.doctor;
+    const { error } = await client.from("doctors").upsert({
+      id: requiredString(doctor, "id", 100),
+      name: requiredString(doctor, "name", 200),
+      specialty: requiredString(doctor, "specialty", 120),
+      available: requiredString(doctor, "available", 200, true),
+      consultation_fee: requiredNumber(doctor, "consultation_fee", 0, 1_000_000),
+    }, { onConflict: "id" });
+    if (error) databaseFailure(error);
+    return respond({ success: true });
+  }
+
+  if (action === "delete-doctor") {
+    const id = requiredString(body, "id", 100);
+    const { data, error } = await client.from("doctors").delete().eq("id", id).select("id").maybeSingle();
+    if (error) databaseFailure(error);
+    if (!data) throw apiError(404, "Doctor not found.");
+    return respond({ success: true });
+  }
+
+  if (action === "save-lab-service") {
+    if (!isRecord(body.service)) throw apiError(400, "Invalid lab service.");
+    const service = body.service;
+    const { error } = await client.from("lab_services").upsert({
+      id: requiredString(service, "id", 100),
+      name: requiredString(service, "name", 200),
+      category: requiredString(service, "category", 100),
+      rate: requiredNumber(service, "rate", 0, 1_000_000),
+    }, { onConflict: "id" });
+    if (error) databaseFailure(error);
+    return respond({ success: true });
+  }
+
+  if (action === "delete-lab-service") {
+    const id = requiredString(body, "id", 100);
+    const { data, error } = await client.from("lab_services").delete().eq("id", id).select("id").maybeSingle();
+    if (error) databaseFailure(error);
+    if (!data) throw apiError(404, "Lab service not found.");
+    return respond({ success: true });
   }
 
   if (action === "create-appointment") {

@@ -522,7 +522,7 @@ function HospitalWorkspace() {
           <motion.div key={page} className="page-transition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
             {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} appointments={appointments} loading={recordsLoading} />}
             {page === "Patients & EMR" && <PatientDirectory patients={patients} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
-            {page === "Take New Appointment" && <AppointmentPage onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
+            {page === "Take New Appointment" && <AppointmentPage patients={patients} appointments={appointments} onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}
             {page === "Take Lab Order" && <LabOrderPage onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Lab Order Records" && <LabRecordsPage orders={orders} onUpdateOrder={updateOrder} search={search} setSearch={setSearch} showNotice={showNotice} changePage={changePage} loading={recordsLoading} error={recordsError} />}
@@ -863,7 +863,9 @@ function PatientDirectory({ patients, onCreatePatient, saving, onDeletePatient, 
   </div>;
 }
 
-function AppointmentPage({ onSubmit, saving, loading, error }: {
+function AppointmentPage({ patients, appointments, onSubmit, saving, loading, error }: {
+  patients: PatientRecord[];
+  appointments: AppointmentRecord[];
   onSubmit: (appointment: Omit<AppointmentRecord, "id">) => Promise<void>;
   saving: boolean;
   loading: boolean;
@@ -875,9 +877,13 @@ function AppointmentPage({ onSubmit, saving, loading, error }: {
   const [date, setDate] = useState(todayInput);
   const [gender, setGender] = useState("");
   const [consultationType, setConsultationType] = useState("New consultation");
-  const [fee, setFee] = useState(85);
+  const [fee, setFee] = useState("");
   const [age, setAge] = useState({ years: "", months: "", days: "" });
-  const foundPatient = phone.replace(/\D/g, "").length >= 10;
+  const normalizedPhone = phone.replace(/\D/g, "");
+  const foundPatient = normalizedPhone.length >= 7
+    ? patients.find((patient) => patient.phone.replace(/\D/g, "") === normalizedPhone)
+    : undefined;
+  const appointmentsOnDate = appointments.filter((appointment) => appointment.visitDate === date).length;
 
   return <div className="workflow-layout">
     <div className="workflow-main">
@@ -886,37 +892,38 @@ function AppointmentPage({ onSubmit, saving, loading, error }: {
       <section className="panel form-panel">
         <div className="form-section-title"><span className="step-number">01</span><div><h3>Patient information</h3><p>Enter a phone number to check for existing patient records.</p></div></div>
         <div className="form-grid">
-          <label className="field"><span>Phone number <b className="required">*</b></span><div className="input-with-prefix"><span>+1</span><input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 000-0000" inputMode="tel" /></div>{foundPatient && <small className="field-hint success-hint"><Check size={13} /> Existing patient found — ID PT-10482</small>}</label>
-          <label className="field"><span>Patient name <b className="required">*</b></span><input required value={name || (foundPatient ? "Olivia Rhye" : "")} onChange={(event) => setName(event.target.value)} placeholder="Full name" /></label>
+          <label className="field"><span>Phone number <b className="required">*</b></span><div className="input-with-prefix"><span>+1</span><input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 000-0000" inputMode="tel" /></div>{foundPatient && <small className="field-hint success-hint"><Check size={13} /> Patient found — ID {foundPatient.id}</small>}</label>
+          <label className="field"><span>Patient name <b className="required">*</b></span><input required value={name || foundPatient?.name || ""} onChange={(event) => setName(event.target.value)} placeholder="Full name" /></label>
           <div className="field age-field"><span>Age</span><div className="age-inputs">{(["years", "months", "days"] as const).map((unit) => <label key={unit}><input type="number" min="0" max={unit === "years" ? 120 : unit === "months" ? 11 : 30} placeholder="00" value={age[unit]} onChange={(event) => setAge({ ...age, [unit]: event.target.value })} /><small>{unit === "years" ? "Years" : unit === "months" ? "Months" : "Days"}</small></label>)}</div></div>
-          <label className="field"><span>Gender</span><select value={gender} onChange={(event) => setGender(event.target.value)}><option value="" disabled>Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></select></label>
+          <label className="field"><span>Gender</span><select value={gender || foundPatient?.gender || ""} onChange={(event) => setGender(event.target.value)}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></select></label>
         </div>
       </section>
       <section className="panel form-panel">
         <div className="form-section-title"><span className="step-number">02</span><div><h3>Consultation details</h3><p>Choose the doctor and a date that works for your patient.</p></div></div>
         <div className="form-grid">
-          <label className="field field-wide"><span>Assign doctor <b className="required">*</b></span><select required value={doctor} onChange={(event) => { setDoctor(event.target.value); setFee(event.target.value ? 85 : 0); }}><option value="">Select a doctor</option>{doctors.map((item) => <option value={item.name} key={item.name}>{item.name} — {item.specialty}</option>)}</select>{doctor && <small className="field-hint"><span className="live-dot" /> {doctors.find((item) => item.name === doctor)?.available}</small>}</label>
+          <label className="field"><span>Assign doctor <b className="required">*</b></span><input required maxLength={200} value={doctor} onChange={(event) => setDoctor(event.target.value)} placeholder="Doctor name" /></label>
           <label className="field"><span>Visit date</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label className="field"><span>Consultation type</span><select value={consultationType} onChange={(event) => setConsultationType(event.target.value)}><option>New consultation</option><option>Follow-up</option><option>Teleconsultation</option></select></label>
+          <label className="field"><span>Consultation fee <b className="required">*</b></span><input type="number" required min={0} step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} placeholder="0.00" /></label>
         </div>
       </section>
-      <div className="form-actions"><button className="button button-outline" onClick={() => { setPhone(""); setName(""); setDoctor(""); setDate(todayInput); setGender(""); setConsultationType("New consultation"); setFee(85); setAge({ years: "", months: "", days: "" }); }}>Reset form</button><button className="button button-primary" disabled={saving || loading || !doctor || !date || !phone.trim() || (!name.trim() && !foundPatient)} onClick={() => void onSubmit({
-        patientName: name.trim() || "Olivia Rhye",
+      <div className="form-actions"><button className="button button-outline" onClick={() => { setPhone(""); setName(""); setDoctor(""); setDate(todayInput); setGender(""); setConsultationType("New consultation"); setFee(""); setAge({ years: "", months: "", days: "" }); }}>Reset form</button><button className="button button-primary" disabled={saving || loading || !doctor || !date || !phone.trim() || (!name.trim() && !foundPatient) || fee === ""} onClick={() => void onSubmit({
+        patientName: name.trim() || foundPatient?.name || "",
         phone: phone.trim(),
-        ageYears: Number(age.years) || 0,
+        ageYears: Number(age.years) || foundPatient?.age || 0,
         ageMonths: Number(age.months) || 0,
         ageDays: Number(age.days) || 0,
-        gender,
+        gender: gender || foundPatient?.gender || "",
         doctor,
         visitDate: date,
         consultationType,
-        fee,
+        fee: Number(fee),
       })}><Check size={16} /> {loading ? "Loading saved records…" : saving ? "Saving appointment…" : "Confirm appointment"}</button></div>
     </div>
     <aside className="workflow-aside">
-      <section className="panel token-card"><div className="token-top"><span className="stat-icon blue"><TicketIcon /></span><span className="live-badge"><i /> Live queue</span></div><h3>Patient token</h3><p>Estimated current serial / next patient token</p><div className="token-number">#<b>024</b></div><div className="token-foot"><span>Today’s queue</span><b>18 patients ahead</b></div><div className="queue-track"><i /></div><div className="queue-times"><span>09:00 AM</span><span>~25 min wait</span></div></section>
-      <section className="panel fee-card"><h3>Payment summary</h3><p>Consultation fee details</p><div className="fee-row"><span>Consultation fee</span><b>{money(fee)}</b></div><div className="fee-row"><span>Registration</span><b>$15.00</b></div><div className="fee-row"><span>Tax (5%)</span><b>{money((fee + 15) * 0.05)}</b></div><div className="fee-total"><span>Total payable</span><b>{money((fee + 15) * 1.05)}</b></div><span className="secure-note"><ShieldCheck size={14} /> Secure payment at reception</span></section>
-      <div className="info-note"><span><ClipboardList size={17} /></span><p><b>Good to know</b>Assigning a serial automatically links this patient to the doctor and their prescription record.</p></div>
+      <section className="panel token-card"><div className="token-top"><span className="stat-icon blue"><TicketIcon /></span><span className="live-badge"><i /> From Supabase</span></div><h3>Scheduled visits</h3><p>Appointments on the selected date</p><div className="token-number"><b>{appointmentsOnDate}</b></div><div className="token-foot"><span>Selected date</span><b>{date}</b></div></section>
+      <section className="panel fee-card"><h3>Payment summary</h3><p>Consultation fee entered for this appointment</p><div className="fee-total"><span>Consultation fee</span><b>{fee === "" ? "—" : money(Number(fee))}</b></div><span className="secure-note"><ShieldCheck size={14} /> Fee saved with the appointment</span></section>
+      <div className="info-note"><span><ClipboardList size={17} /></span><p><b>Good to know</b>Existing patient details are matched from your saved patient records.</p></div>
     </aside>
   </div>;
 }

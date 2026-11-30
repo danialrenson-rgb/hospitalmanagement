@@ -167,6 +167,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      doctors: {
+        Row: {
+          id: string;
+          name: string;
+          specialty: string;
+          available: string;
+          consultation_fee: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          specialty: string;
+          available?: string;
+          consultation_fee?: number;
+          created_at?: string;
+        };
+        Update: {
+          name?: string;
+          specialty?: string;
+          available?: string;
+          consultation_fee?: number;
+        };
+        Relationships: [];
+      };
+      lab_services: {
+        Row: {
+          id: string;
+          name: string;
+          category: string;
+          rate: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          category: string;
+          rate: number;
+          created_at?: string;
+        };
+        Update: {
+          name?: string;
+          category?: string;
+          rate?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
