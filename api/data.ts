@@ -67,7 +67,11 @@ function getSupabaseClient() {
   const url = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
-    throw apiError(503, "Server-side Supabase credentials are not configured.");
+    const missing = [
+      !url && "SUPABASE_URL",
+      !serviceKey && "SUPABASE_SERVICE_ROLE_KEY",
+    ].filter(Boolean);
+    throw apiError(503, `Server-side Supabase credentials are missing: ${missing.join(", ")}.`);
   }
   if (!isServerKey(serviceKey)) {
     throw apiError(503, "A server-only Supabase service key is required.");
