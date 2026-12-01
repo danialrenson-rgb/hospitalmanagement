@@ -677,20 +677,42 @@ function SectionHeading({ title, subtitle, action }: { title: string; subtitle?:
   return <div className="section-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>;
 }
 
-function DashboardPage({ range, setRange, changePage, orders, patients, appointments, loading }: {
+function DashboardPage({
+  range, setRange, changePage, orders, patients, appointments, expenses, bedWards,
+  onAddExpense, onDeleteExpense, onSaveBedWard, onDeleteBedWard, loading, error,
+}: {
   range: string;
   setRange: (value: string) => void;
   changePage: (page: Page) => void;
   orders: LabOrder[];
   patients: PatientRecord[];
   appointments: AppointmentRecord[];
+  expenses: ExpenseRecord[];
+  bedWards: BedWardRecord[];
+  onAddExpense: (expense: Pick<ExpenseRecord, "description" | "category" | "amount" | "spent_on">) => Promise<void>;
+  onDeleteExpense: (id: string) => Promise<void>;
+  onSaveBedWard: (ward: Pick<BedWardRecord, "name" | "total_beds" | "occupied_beds">) => Promise<void>;
+  onDeleteBedWard: (id: string) => Promise<void>;
   loading: boolean;
+  error: string;
 }) {
+  const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({ description: "", category: "", amount: "", spentOn: todayInput });
+  const [expenseSaving, setExpenseSaving] = useState(false);
+  const [expenseError, setExpenseError] = useState("");
+  const [wardForm, setWardForm] = useState({ name: "", totalBeds: "", occupiedBeds: "" });
+  const [wardSaving, setWardSaving] = useState(false);
+  const [wardError, setWardError] = useState("");
   const patientsToday = patients.filter((patient) => patient.lastVisit === shortToday).length;
   const admitted = patients.filter((patient) => patient.status === "Admitted").length;
   const inTreatment = patients.filter((patient) => patient.status === "In treatment").length;
   const collected = orders.filter((order) => order.payment === "Paid").reduce((sum, order) => sum + order.total, 0);
   const outstanding = orders.filter((order) => order.payment !== "Paid").reduce((sum, order) => sum + order.total, 0);
+  const currentMonth = todayInput.slice(0, 7);
+  const monthlyExpenses = expenses.filter((expense) => expense.spent_on.slice(0, 7) === currentMonth);
+  const monthlyExpenseTotal = monthlyExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const totalBeds = bedWards.reduce((sum, ward) => sum + ward.total_beds, 0);
+  const occupiedBeds = bedWards.reduce((sum, ward) => sum + ward.occupied_beds, 0);
   const revenueData = getRevenueSeries(range, appointments, orders);
   const revenueTotal = revenueData.reduce((sum, item) => sum + item.revenue, 0);
   const todayKey = dateKey(todayInput);
@@ -718,6 +740,68 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
     color: departmentColors[index % departmentColors.length],
   }));
   const todayOrders = orders.filter((order) => dateKey(order.date) === todayKey);
+  const submitExpense = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setExpenseSaving(true);
+    setExpenseError("");
+    try {
+      await onAddExpense({
+        description: expenseForm.description.trim(),
+        category: expenseForm.category.trim(),
+        amount: Number(expenseForm.amount),
+        spent_on: expenseForm.spentOn,
+      });
+      setExpenseForm({ description: "", category: "", amount: "", spentOn: todayInput });
+      setShowExpenseForm(false);
+    } catch (saveError) {
+      console.error("Could not save dashboard expense:", saveError);
+      setExpenseError(saveError instanceof Error ? saveError.message : "Could not save this expense.");
+    } finally {
+      setExpenseSaving(false);
+    }
+  };
+  const removeExpense = async (expense: ExpenseRecord) => {
+    setExpenseError("");
+    try {
+      await onDeleteExpense(expense.id);
+    } catch (deleteError) {
+      console.error("Could not delete dashboard expense:", deleteError);
+      setExpenseError(deleteError instanceof Error ? deleteError.message : "Could not delete this expense.");
+    }
+  };
+  const submitWard = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setWardSaving(true);
+    setWardError("");
+    try {
+      await onSaveBedWard({
+        name: wardForm.name.trim(),
+        total_beds: Number(wardForm.totalBeds),
+        occupied_beds: Number(wardForm.occupiedBeds),
+      });
+      setWardForm({ name: "", totalBeds: "", occupiedBeds: "" });
+    } catch (saveError) {
+      console.error("Could not save ward capacity:", saveError);
+      setWardError(saveError instanceof Error ? saveError.message : "Could not save ward capacity.");
+    } finally {
+      setWardSaving(false);
+    }
+  };
+  const editWard = (ward: BedWardRecord) => setWardForm({
+    name: ward.name,
+    totalBeds: String(ward.total_beds),
+    occupiedBeds: String(ward.occupied_beds),
+  });
+  const removeWard = async (ward: BedWardRecord) => {
+    setWardError("");
+    try {
+      await onDeleteBedWard(ward.id);
+      if (wardForm.name === ward.name) setWardForm({ name: "", totalBeds: "", occupiedBeds: "" });
+    } catch (deleteError) {
+      console.error("Could not remove ward capacity:", deleteError);
+      setWardError(deleteError instanceof Error ? deleteError.message : "Could not remove this ward.");
+    }
+  };
   return <>
     <div className="dashboard-heading">
       <div><h2>Overview</h2><p>A snapshot of your hospital's performance today.</p></div>
@@ -726,7 +810,7 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
     <div className="stats-grid">
       <StatCard title="Registered patients" value={loading ? "—" : String(patients.length)} change={loading ? "loading" : "saved in Supabase"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>New today <b>{patientsToday}</b></span><span>Admitted <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
       <StatCard title="Lab collected" value={loading ? "—" : money(collected)} change={`${orders.filter((order) => order.payment === "Paid").length} paid orders`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{orders.length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{money(collected)}</b></span></>} />
-      <StatCard title="Expenses" value="Not tracked" change="Finance module not connected" trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Expense records <b>Not available</b></span><span>Tracking <b>Not configured</b></span><span>Source <b>Finance module</b></span></>} />
+      <StatCard title="Expenses this month" value={loading ? "—" : money(monthlyExpenseTotal)} change={`${monthlyExpenses.length} saved records`} trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Month <b>{new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(today)}</b></span><span>Records <b>{monthlyExpenses.length}</b></span><span>Saved in <b>Supabase</b></span></>} action={{ label: showExpenseForm ? "Close expense form" : "Add expense", onClick: () => setShowExpenseForm((visible) => !visible) }} />
       <StatCard title="Lab balance due" value={loading ? "—" : money(outstanding)} change={`${orders.filter((order) => order.payment !== "Paid").length} unpaid orders`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></>} />
     </div>
     <div className="dashboard-charts">
@@ -748,7 +832,18 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
       </section>
       <section className="panel beds-panel">
         <div className="panel-heading"><div><h3>Bed occupancy</h3><p>Live ward availability</p></div><BedDouble size={18} className="heading-icon" /></div>
-        <div className="dashboard-data-empty">Bed availability isn’t connected to Supabase yet.</div>
+        <div className="bed-occupancy-summary"><b>{occupiedBeds}<small> / {totalBeds} occupied</small></b><span>{Math.max(0, totalBeds - occupiedBeds)} available</span></div>
+        {bedWards.length === 0 && <div className="dashboard-data-empty">Add ward capacity to start tracking occupancy.</div>}
+        <div className="bed-ward-list">{bedWards.map((ward) => <div className="bed-ward-row" key={ward.id}><span><b>{ward.name}</b><small>{ward.occupied_beds} occupied · {ward.total_beds} total</small></span><div><button type="button" className="text-button" onClick={() => editWard(ward)}>Edit</button><button type="button" className="text-button" onClick={() => void removeWard(ward)}>Remove</button></div></div>)}</div>
+        {wardError && <p className="settings-error" role="alert">{wardError}</p>}
+        <form className="bed-ward-form" onSubmit={(event) => void submitWard(event)}>
+          <label className="field"><span>Ward name</span><input required maxLength={120} value={wardForm.name} onChange={(event) => setWardForm({ ...wardForm, name: event.target.value })} /></label>
+          <div className="form-grid">
+            <label className="field"><span>Total beds</span><input type="number" required min={1} max={100000} step={1} value={wardForm.totalBeds} onChange={(event) => setWardForm({ ...wardForm, totalBeds: event.target.value })} /></label>
+            <label className="field"><span>Occupied</span><input type="number" required min={0} max={Number(wardForm.totalBeds) || 100000} step={1} value={wardForm.occupiedBeds} onChange={(event) => setWardForm({ ...wardForm, occupiedBeds: event.target.value })} /></label>
+          </div>
+          <button type="submit" className="button button-outline" disabled={wardSaving}>{wardSaving ? "Saving…" : "Save ward"}</button>
+        </form>
       </section>
       <section className="panel lab-summary-panel">
         <div className="panel-heading"><div><h3>Lab orders today</h3><p>Order status from Supabase</p></div><button className="text-button" onClick={() => changePage("Lab Order Records")}>View all <ChevronRight size={15} /></button></div>
@@ -756,6 +851,19 @@ function DashboardPage({ range, setRange, changePage, orders, patients, appointm
         <button className="button button-light full-button" onClick={() => changePage("Take Lab Order")}><Plus size={16} /> Create lab order</button>
       </section>
     </div>
+    {error && <p className="settings-error" role="alert">{error}</p>}
+    <section className="panel expense-records-panel">
+      <div className="panel-heading"><div><h3>Recent expenses</h3><p>Expense records saved to Supabase</p></div><button className="text-button" onClick={() => setShowExpenseForm((visible) => !visible)}>{showExpenseForm ? "Cancel" : "Add expense"} <Plus size={15} /></button></div>
+      {expenseError && <p className="settings-error" role="alert">{expenseError}</p>}
+      {showExpenseForm && <form className="expense-entry-form" onSubmit={(event) => void submitExpense(event)}>
+        <label className="field"><span>Description</span><input required maxLength={300} value={expenseForm.description} onChange={(event) => setExpenseForm({ ...expenseForm, description: event.target.value })} /></label>
+        <label className="field"><span>Category</span><input required maxLength={100} value={expenseForm.category} onChange={(event) => setExpenseForm({ ...expenseForm, category: event.target.value })} placeholder="Supplies, utilities, payroll…" /></label>
+        <label className="field"><span>Amount</span><input type="number" required min={0.01} max={1000000000} step="0.01" value={expenseForm.amount} onChange={(event) => setExpenseForm({ ...expenseForm, amount: event.target.value })} /></label>
+        <label className="field"><span>Date</span><input type="date" required value={expenseForm.spentOn} onChange={(event) => setExpenseForm({ ...expenseForm, spentOn: event.target.value })} /></label>
+        <button type="submit" className="button button-primary" disabled={expenseSaving}>{expenseSaving ? "Saving…" : "Save expense"}</button>
+      </form>}
+      <div className="expense-record-list">{expenses.slice(0, 5).map((expense) => <div className="expense-record-row" key={expense.id}><span><b>{expense.description}</b><small>{expense.category} · {expense.spent_on}</small></span><b>{money(Number(expense.amount))}</b><button type="button" className="text-button" onClick={() => void removeExpense(expense)} aria-label={`Delete ${expense.description}`}>Remove</button></div>)}{expenses.length === 0 && <div className="dashboard-data-empty">No expenses recorded yet.</div>}</div>
+    </section>
     <div className="quick-actions"><span>Quick actions</span><button onClick={() => changePage("Take New Appointment")}><CalendarDays size={15} /> New appointment</button><button onClick={() => changePage("Take Lab Order")}><FlaskConical size={15} /> Take lab order</button><button onClick={() => changePage("Patients & EMR")}><Users size={15} /> Browse patients</button></div>
   </>;
 }
@@ -1028,7 +1136,7 @@ function LabOrderPage({ services, onSubmit, saving, loading, error }: {
   const [patient, setPatient] = useState("");
   const [phone, setPhone] = useState("");
   const [discount, setDiscount] = useState(0);
-  const [payment, setPayment] = useState("Pay at reception");
+  const [paymentMethod, setPaymentMethod] = useState<LabPaymentMethod>("Pay at reception");
   const [cart, setCart] = useState<LabOrderItem[]>([]);
   const subtotal = cart.reduce((sum, item) => sum + item.rate * item.quantity, 0);
   const total = Math.max(0, subtotal - discount);
@@ -1064,8 +1172,8 @@ function LabOrderPage({ services, onSubmit, saving, loading, error }: {
         <div className="panel-heading"><div><h3>Order summary</h3><p>{cart.length} {cart.length === 1 ? "test" : "tests"} selected</p></div><span className="summary-bag"><FlaskConical size={17} /></span></div>
         <div className="cart-list">{cart.length === 0 ? <div className="cart-empty"><span><ClipboardList size={20} /></span><b>No tests added yet</b><small>Choose a service to add it to this order.</small></div> : cart.map((item) => <div className="cart-item" key={item.name}><div><b>{item.name}</b><small>{money(item.rate)} each</small></div><div className="quantity-control"><button aria-label={`Remove one ${item.name}`} onClick={() => setQuantity(item.name, item.quantity - 1)}>−</button><span>{item.quantity}</span><button aria-label={`Add one ${item.name}`} onClick={() => setQuantity(item.name, item.quantity + 1)}>+</button></div><b className="cart-price">{money(item.rate * item.quantity)}</b></div>)}</div>
         <div className="summary-totals"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><label><span>Discount</span><div className="discount-field"><span>$</span><input type="number" min="0" max={subtotal} value={discount || ""} onChange={(event) => setDiscount(Math.min(subtotal, Number(event.target.value)))} placeholder="0.00" /></div></label><div className="total-line"><span>Total payable</span><b>{money(total)}</b></div></div>
-        <label className="field payment-field"><span>Payment method</span><select value={payment} onChange={(event) => setPayment(event.target.value)}><option>Pay at reception</option><option>Cash</option><option>Credit card</option><option>Insurance / TPA</option></select></label>
-        <button className="button button-primary full-button" disabled={saving || loading || !cart.length || !patient.trim() || phone.replace(/\D/g, "").length < 10} onClick={() => void onSubmit({ invoice: `INV-${Date.now().toString(36).toUpperCase()}`, date: shortToday, patient: patient.trim(), phone: phone.trim(), total, discount, items: cart, payment: payment === "Pay at reception" ? "Unpaid" : "Paid", status: "Pending" })}><ClipboardList size={16} /> {loading ? "Loading saved records…" : saving ? "Saving invoice…" : "Generate invoice"}</button>
+        <label className="field payment-field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as LabPaymentMethod)}><option>Pay at reception</option><option>Cash</option><option>Credit card</option><option>Insurance / TPA</option></select></label>
+        <button className="button button-primary full-button" disabled={saving || loading || !cart.length || !patient.trim() || phone.replace(/\D/g, "").length < 10} onClick={() => void onSubmit({ invoice: `INV-${Date.now().toString(36).toUpperCase()}`, date: todayInput, patient: patient.trim(), phone: phone.trim(), total, discount, items: cart, paymentMethod, payment: paymentMethod === "Pay at reception" ? "Unpaid" : "Paid", status: "Pending" })}><ClipboardList size={16} /> {loading ? "Loading saved records…" : saving ? "Saving invoice…" : "Generate invoice"}</button>
         <small className="invoice-note"><ShieldCheck size={13} /> This invoice will be saved to your Supabase account.</small>
       </section>
     </aside>
@@ -1137,10 +1245,11 @@ function LabRecordsPage({ orders, onUpdateOrder, search, setSearch, showNotice, 
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(10);
     pdf.text(`Payment: ${order.payment}`, 18, totalY + 41);
-    pdf.text(`Order status: ${order.status}`, 18, totalY + 50);
+    pdf.text(`Method: ${order.paymentMethod}`, 18, totalY + 50);
+    pdf.text(`Order status: ${order.status}`, 18, totalY + 59);
     pdf.setTextColor(130, 144, 158);
     pdf.setFontSize(9);
-    pdf.text("Thank you for choosing Careflow. Please contact reception with any questions.", 18, totalY + 70);
+    pdf.text("Thank you for choosing Careflow. Please contact reception with any questions.", 18, totalY + 79);
     pdf.save(`${order.invoice}.pdf`);
     showNotice("Invoice downloaded");
   };
@@ -1150,7 +1259,7 @@ function LabRecordsPage({ orders, onUpdateOrder, search, setSearch, showNotice, 
     <div className="records-kpis"><div className="panel records-kpi"><span className="stat-icon blue"><FlaskConical size={17} /></span><div><b>{orders.length}</b><small>Total orders</small></div></div><div className="panel records-kpi"><span className="stat-icon green"><Check size={17} /></span><div><b>{orders.filter((item) => item.status === "Completed" && dateKey(item.date) === dateKey(todayInput)).length}</b><small>Completed today</small></div></div><div className="panel records-kpi"><span className="stat-icon purple"><Wallet size={17} /></span><div><b>{money(orders.filter((item) => item.payment !== "Paid").reduce((sum, item) => sum + item.total, 0))}</b><small>Outstanding balance</small></div></div></div>
     <section className="panel records-panel">
       <div className="records-toolbar"><div><h3>All lab orders <span className="table-count">{filtered.length}</span></h3><p>View and update diagnostic orders.</p></div><div className="table-filters"><label className="search-input table-search"><Search size={15} /><input placeholder="Search patient or invoice..." value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} /></label><select value={paymentFilter} onChange={(event) => { setPaymentFilter(event.target.value); setPageNumber(1); }} aria-label="Filter payment status"><option>All payments</option><option>Paid</option><option>Unpaid</option><option>Due</option></select><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(1); }} aria-label="Filter order status"><option>All statuses</option><option>Pending</option><option>Sample Collected</option><option>Completed</option></select></div></div>
-      <div className="table-scroll"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>PATIENT</th><th>TESTS</th><th>DISCOUNT</th><th>TOTAL</th><th>PAYMENT</th><th>ORDER STATUS</th><th /></tr></thead><tbody>{visible.map((order) => <tr key={order.invoice}><td><button className="invoice-link" onClick={() => showNotice(`${order.invoice}: ${order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "No test details"}`)}>{order.invoice}</button></td><td>{order.date}</td><td><div className="patient-cell"><span className="patient-avatar">{order.patient.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span><span><b>{order.patient}</b><small>{order.phone}</small></span></div></td><td>{order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "—"}</td><td>{money(order.discount)}</td><td><b className="table-total">{money(order.total)}</b></td><td><StatusBadge value={order.payment} /></td><td><StatusBadge value={order.status} /></td><td><div className="row-actions"><button title={order.payment === "Paid" ? "Payment collected" : "Collect payment"} disabled={order.payment === "Paid"} onClick={async () => { if (await onUpdateOrder(order.invoice, "payment")) showNotice(`Payment collected for ${order.invoice}`); }}><Wallet size={15} /></button><button title="Update invoice status" disabled={order.status === "Completed"} onClick={async () => { if (await onUpdateOrder(order.invoice, "status")) showNotice(`Order status updated for ${order.invoice}`); }}><Activity size={15} /></button><button title="Download invoice" onClick={() => downloadInvoice(order)}><Download size={15} /></button></div></td></tr>)}</tbody></table>
+      <div className="table-scroll"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>PATIENT</th><th>TESTS</th><th>DISCOUNT</th><th>TOTAL</th><th>PAYMENT</th><th>METHOD</th><th>ORDER STATUS</th><th /></tr></thead><tbody>{visible.map((order) => <tr key={order.invoice}><td><button className="invoice-link" onClick={() => showNotice(`${order.invoice}: ${order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "No test details"}`)}>{order.invoice}</button></td><td>{order.date}</td><td><div className="patient-cell"><span className="patient-avatar">{order.patient.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span><span><b>{order.patient}</b><small>{order.phone}</small></span></div></td><td>{order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ") || "—"}</td><td>{money(order.discount)}</td><td><b className="table-total">{money(order.total)}</b></td><td><StatusBadge value={order.payment} /></td><td>{order.paymentMethod}</td><td><StatusBadge value={order.status} /></td><td><div className="row-actions"><button title={order.payment === "Paid" ? "Payment collected" : "Collect payment"} disabled={order.payment === "Paid"} onClick={async () => { if (await onUpdateOrder(order.invoice, "payment")) showNotice(`Payment collected for ${order.invoice}`); }}><Wallet size={15} /></button><button title="Update invoice status" disabled={order.status === "Completed"} onClick={async () => { if (await onUpdateOrder(order.invoice, "status")) showNotice(`Order status updated for ${order.invoice}`); }}><Activity size={15} /></button><button title="Download invoice" onClick={() => downloadInvoice(order)}><Download size={15} /></button></div></td></tr>)}</tbody></table>
       {loading && <div className="empty-table"><RefreshCw className="spin" size={20} /><b>Loading saved lab orders…</b></div>}
       {!loading && visible.length === 0 && <div className="empty-table"><span><Search size={20} /></span><b>No lab orders found</b><p>Try changing your search or filters.</p></div>}
       </div>
