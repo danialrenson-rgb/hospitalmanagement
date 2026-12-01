@@ -142,6 +142,8 @@ async function handleGet(request: Request): Promise<Response> {
       client.from("patients").select("id").limit(0),
       client.from("doctors").select("id").limit(0),
       client.from("lab_services").select("id").limit(0),
+      client.from("expenses").select("id").limit(0),
+      client.from("bed_wards").select("id").limit(0),
     ]);
     const failedCheck = checks.find((check) => check.error);
     if (failedCheck?.error) databaseFailure(failedCheck.error);
@@ -149,24 +151,30 @@ async function handleGet(request: Request): Promise<Response> {
   }
 
   if (action === "workspace") {
-    const [patients, labOrders, appointments, doctors, labServices] = await Promise.all([
+    const [patients, labOrders, appointments, doctors, labServices, expenses, bedWards] = await Promise.all([
       client.from("patients").select("*").order("created_at", { ascending: false }),
       client.from("lab_orders").select("*").order("created_at", { ascending: false }),
       client.from("appointments").select("*").order("visit_date", { ascending: false }).order("created_at", { ascending: false }),
       client.from("doctors").select("*").order("name"),
       client.from("lab_services").select("*").order("category").order("name"),
+      client.from("expenses").select("*").order("spent_on", { ascending: false }).order("created_at", { ascending: false }),
+      client.from("bed_wards").select("*").order("name"),
     ]);
     if (patients.error) databaseFailure(patients.error);
     if (labOrders.error) databaseFailure(labOrders.error);
     if (appointments.error) databaseFailure(appointments.error);
     if (doctors.error) databaseFailure(doctors.error);
     if (labServices.error) databaseFailure(labServices.error);
+    if (expenses.error) databaseFailure(expenses.error);
+    if (bedWards.error) databaseFailure(bedWards.error);
     return respond({
       patients: patients.data,
       labOrders: labOrders.data,
       appointments: appointments.data,
       doctors: doctors.data,
       labServices: labServices.data,
+      expenses: expenses.data,
+      bedWards: bedWards.data,
     });
   }
 
@@ -195,11 +203,14 @@ async function handlePost(request: Request): Promise<Response> {
     if (!isRecord(body.order)) throw apiError(400, "Invalid lab order.");
     const order = body.order;
     const payment = requiredString(order, "payment", 20);
+    const paymentMethod = requiredString(order, "paymentMethod", 30);
     const status = requiredString(order, "status", 30);
     const date = requiredString(order, "date", 10);
     const items = order.items;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
       || (payment !== "Paid" && payment !== "Unpaid" && payment !== "Due")
+      || (paymentMethod !== "Pay at reception" && paymentMethod !== "Cash"
+        && paymentMethod !== "Credit card" && paymentMethod !== "Insurance / TPA")
       || (status !== "Pending" && status !== "Sample Collected" && status !== "Completed")
       || !validateLabItems(items)) {
       throw apiError(400, "Invalid lab order details.");
@@ -214,11 +225,65 @@ async function handlePost(request: Request): Promise<Response> {
       total: requiredNumber(order, "total", 0, 1_000_000_000),
       discount: requiredNumber(order, "discount", 0, 1_000_000_000),
       items,
+      payment_method: paymentMethod,
       payment,
       status,
     });
     if (error) databaseFailure(error);
     return respond({ success: true }, 201);
+  }
+
+  if (action === "create-expense") {
+    if (!isRecord(body.expense)) throw apiError(400, "Invalid expense.");
+    const expense = body.expense;
+    const spentOn = requiredString(expense, "spentOn", 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(spentOn)) throw apiError(400, "Invalid expense date.");
+    const { data, error } = await client
+      .from("expenses")
+      .insert({
+        description: requiredString(expense, "description", 300),
+        category: requiredString(expense, "category", 100),
+        amount: requiredNumber(expense, "amount", 0.01, 1_000_000_000),
+        spent_on: spentOn,
+      })
+      .select("*")
+      .single();
+    if (error) databaseFailure(error);
+    return respond(data, 201);
+  }
+
+  if (action === "delete-expense") {
+    const id = requiredString(body, "id", 100);
+    const { data, error } = await client.from("expenses").delete().eq("id", id).select("id").maybeSingle();
+    if (error) databaseFailure(error);
+    if (!data) throw apiError(404, "Expense not found.");
+    return respond({ success: true });
+  }
+
+  if (action === "save-bed-ward") {
+    if (!isRecord(body.ward)) throw apiError(400, "Invalid ward.");
+    const ward = body.ward;
+    const { data, error } = await client
+      .from("bed_wards")
+      .upsert({
+        name: requiredString(ward, "name", 120),
+        total_beds: requiredNumber(ward, "totalBeds", 1, 100_000, true),
+        occupied_beds: requiredNumber(ward, "occupiedBeds", 0, 100_000, true),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "name" })
+      .select("*")
+      .single();
+    if (error) databaseFailure(error);
+    if (data.occupied_beds > data.total_beds) throw apiError(400, "Occupied beds cannot exceed the ward capacity.");
+    return respond(data);
+  }
+
+  if (action === "delete-bed-ward") {
+    const id = requiredString(body, "id", 100);
+    const { data, error } = await client.from("bed_wards").delete().eq("id", id).select("id").maybeSingle();
+    if (error) databaseFailure(error);
+    if (!data) throw apiError(404, "Ward not found.");
+    return respond({ success: true });
   }
 
   if (action === "create-patient") {

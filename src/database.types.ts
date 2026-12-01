@@ -93,6 +93,7 @@ export type Database = {
           total: number;
           discount: number;
           items: Json;
+          payment_method: string;
           payment: string;
           status: string;
           created_at: string;
@@ -106,6 +107,7 @@ export type Database = {
           total: number;
           discount?: number;
           items?: Json;
+          payment_method?: string;
           payment: string;
           status: string;
           created_at?: string;
@@ -117,6 +119,7 @@ export type Database = {
           total?: number;
           discount?: number;
           items?: Json;
+          payment_method?: string;
           payment?: string;
           status?: string;
         };
@@ -211,6 +214,54 @@ export type Database = {
           name?: string;
           category?: string;
           rate?: number;
+        };
+        Relationships: [];
+      };
+      expenses: {
+        Row: {
+          id: string;
+          description: string;
+          category: string;
+          amount: number;
+          spent_on: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          description: string;
+          category: string;
+          amount: number;
+          spent_on: string;
+          created_at?: string;
+        };
+        Update: {
+          description?: string;
+          category?: string;
+          amount?: number;
+          spent_on?: string;
+        };
+        Relationships: [];
+      };
+      bed_wards: {
+        Row: {
+          id: string;
+          name: string;
+          total_beds: number;
+          occupied_beds: number;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          total_beds: number;
+          occupied_beds: number;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          total_beds?: number;
+          occupied_beds?: number;
+          updated_at?: string;
         };
         Relationships: [];
       };
