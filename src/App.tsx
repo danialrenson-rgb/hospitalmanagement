@@ -298,7 +298,7 @@ function HospitalWorkspace() {
           setAppointments([]);
           setExpenses([]);
           setBedWards([]);
-          setRecordsError("Could not load your saved patient, lab, and appointment records. Check that the Supabase tables and row-level security policies are configured.");
+          setRecordsError("Could not load your saved patient, lab, appointment, dashboard, and catalog records. Apply all Supabase migrations and verify the server configuration.");
         }
       } finally {
         if (active) setRecordsLoading(false);
@@ -714,6 +714,7 @@ function DashboardPage({
   const monthlyExpenseTotal = monthlyExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
   const totalBeds = bedWards.reduce((sum, ward) => sum + ward.total_beds, 0);
   const occupiedBeds = bedWards.reduce((sum, ward) => sum + ward.occupied_beds, 0);
+  const dataUnavailable = loading || Boolean(error);
   const revenueData = getRevenueSeries(range, appointments, orders);
   const revenueTotal = revenueData.reduce((sum, item) => sum + item.revenue, 0);
   const todayKey = dateKey(todayInput);
@@ -762,6 +763,7 @@ function DashboardPage({
     }
   };
   const removeExpense = async (expense: ExpenseRecord) => {
+    if (!window.confirm(`Delete expense "${expense.description}"? This action cannot be undone.`)) return;
     setExpenseError("");
     try {
       await onDeleteExpense(expense.id);
@@ -796,6 +798,7 @@ function DashboardPage({
     occupiedBeds: String(ward.occupied_beds),
   });
   const removeWard = async (ward: BedWardRecord) => {
+    if (!window.confirm(`Remove ${ward.name} from bed occupancy tracking?`)) return;
     setWardError("");
     try {
       await onDeleteBedWard(ward.id);
@@ -811,10 +814,10 @@ function DashboardPage({
       <button className="button button-outline" onClick={() => window.print()}><Download size={16} /> Export report</button>
     </div>
     <div className="stats-grid">
-      <StatCard title="Registered patients" value={loading ? "—" : String(patients.length)} change={loading ? "loading" : "saved in Supabase"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>New today <b>{patientsToday}</b></span><span>Admitted <b>{admitted}</b></span><span>In treatment <b>{inTreatment}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
-      <StatCard title="Lab collected" value={loading ? "—" : money(collected)} change={`${orders.filter((order) => order.payment === "Paid").length} paid orders`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{orders.length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{money(collected)}</b></span></>} />
-      <StatCard title="Expenses this month" value={loading ? "—" : money(monthlyExpenseTotal)} change={`${monthlyExpenses.length} saved records`} trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Month <b>{new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(today)}</b></span><span>Records <b>{monthlyExpenses.length}</b></span><span>Saved in <b>Supabase</b></span></>} action={{ label: showExpenseForm ? "Close expense form" : "Add expense", onClick: () => setShowExpenseForm((visible) => !visible) }} />
-      <StatCard title="Lab balance due" value={loading ? "—" : money(outstanding)} change={`${orders.filter((order) => order.payment !== "Paid").length} unpaid orders`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></>} />
+      <StatCard title="Registered patients" value={dataUnavailable ? "—" : String(patients.length)} change={dataUnavailable ? "database unavailable" : "saved in Supabase"} trend="neutral" icon={<Users size={18} />} color="blue" detail={<><span>New today <b>{dataUnavailable ? "—" : patientsToday}</b></span><span>Admitted <b>{dataUnavailable ? "—" : admitted}</b></span><span>In treatment <b>{dataUnavailable ? "—" : inTreatment}</b></span></>} action={{ label: "View patient records", onClick: () => changePage("Patients & EMR") }} />
+      <StatCard title="Lab collected" value={dataUnavailable ? "—" : money(collected)} change={dataUnavailable ? "database unavailable" : `${orders.filter((order) => order.payment === "Paid").length} paid orders`} trend="neutral" icon={<Wallet size={18} />} color="purple" detail={<><span>Lab orders <b>{dataUnavailable ? "—" : orders.length}</b></span><span>Paid orders <b>{dataUnavailable ? "—" : orders.filter((order) => order.payment === "Paid").length}</b></span><span>Collected <b>{dataUnavailable ? "—" : money(collected)}</b></span></>} />
+      <StatCard title="Expenses this month" value={dataUnavailable ? "—" : money(monthlyExpenseTotal)} change={dataUnavailable ? "database unavailable" : `${monthlyExpenses.length} saved records`} trend="neutral" icon={<Activity size={18} />} color="orange" detail={<><span>Month <b>{new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(today)}</b></span><span>Records <b>{dataUnavailable ? "—" : monthlyExpenses.length}</b></span><span>Saved in <b>Supabase</b></span></>} action={{ label: showExpenseForm ? "Close expense form" : "Add expense", onClick: () => setShowExpenseForm((visible) => !visible) }} />
+      <StatCard title="Lab balance due" value={dataUnavailable ? "—" : money(outstanding)} change={dataUnavailable ? "database unavailable" : `${orders.filter((order) => order.payment !== "Paid").length} unpaid orders`} trend="neutral" icon={<ClipboardList size={18} />} color="rose" detail={<><span>Outstanding orders <b>{dataUnavailable ? "—" : orders.filter((order) => order.payment !== "Paid").length}</b></span><span>Paid orders <b>{dataUnavailable ? "—" : orders.filter((order) => order.payment === "Paid").length}</b></span><span>Outstanding <b>{dataUnavailable ? "—" : money(outstanding)}</b></span></>} />
     </div>
     <div className="dashboard-charts">
       <section className="panel chart-panel revenue-panel">
@@ -835,8 +838,8 @@ function DashboardPage({
       </section>
       <section className="panel beds-panel">
         <div className="panel-heading"><div><h3>Bed occupancy</h3><p>Live ward availability</p></div><BedDouble size={18} className="heading-icon" /></div>
-        <div className="bed-occupancy-summary"><b>{occupiedBeds}<small> / {totalBeds} occupied</small></b><span>{Math.max(0, totalBeds - occupiedBeds)} available</span></div>
-        {bedWards.length === 0 && <div className="dashboard-data-empty">Add ward capacity to start tracking occupancy.</div>}
+        <div className="bed-occupancy-summary"><b>{dataUnavailable ? "—" : occupiedBeds}<small> / {dataUnavailable ? "—" : totalBeds} occupied</small></b><span>{dataUnavailable ? "Database unavailable" : `${Math.max(0, totalBeds - occupiedBeds)} available`}</span></div>
+        {!dataUnavailable && bedWards.length === 0 && <div className="dashboard-data-empty">Add ward capacity to start tracking occupancy.</div>}
         <div className="bed-ward-list">{bedWards.map((ward) => <div className="bed-ward-row" key={ward.id}><span><b>{ward.name}</b><small>{ward.occupied_beds} occupied · {ward.total_beds} total</small></span><div><button type="button" className="text-button" onClick={() => editWard(ward)}>Edit</button><button type="button" className="text-button" onClick={() => void removeWard(ward)}>Remove</button></div></div>)}</div>
         {wardError && <p className="settings-error" role="alert">{wardError}</p>}
         <form className="bed-ward-form" onSubmit={(event) => void submitWard(event)}>
@@ -865,7 +868,7 @@ function DashboardPage({
         <label className="field"><span>Date</span><input type="date" required value={expenseForm.spentOn} onChange={(event) => setExpenseForm({ ...expenseForm, spentOn: event.target.value })} /></label>
         <button type="submit" className="button button-primary" disabled={expenseSaving}>{expenseSaving ? "Saving…" : "Save expense"}</button>
       </form>}
-      <div className="expense-record-list">{expenses.slice(0, 5).map((expense) => <div className="expense-record-row" key={expense.id}><span><b>{expense.description}</b><small>{expense.category} · {expense.spent_on}</small></span><b>{money(Number(expense.amount))}</b><button type="button" className="text-button" onClick={() => void removeExpense(expense)} aria-label={`Delete ${expense.description}`}>Remove</button></div>)}{expenses.length === 0 && <div className="dashboard-data-empty">No expenses recorded yet.</div>}</div>
+      <div className="expense-record-list">{expenses.slice(0, 5).map((expense) => <div className="expense-record-row" key={expense.id}><span><b>{expense.description}</b><small>{expense.category} · {expense.spent_on}</small></span><b>{money(Number(expense.amount))}</b><button type="button" className="text-button" onClick={() => void removeExpense(expense)} aria-label={`Delete ${expense.description}`}>Remove</button></div>)}{loading && <div className="dashboard-data-empty">Loading saved expenses…</div>}{!loading && !error && expenses.length === 0 && <div className="dashboard-data-empty">No expenses recorded yet.</div>}</div>
     </section>
     <div className="quick-actions"><span>Quick actions</span><button onClick={() => changePage("Take New Appointment")}><CalendarDays size={15} /> New appointment</button><button onClick={() => changePage("Take Lab Order")}><FlaskConical size={15} /> Take lab order</button><button onClick={() => changePage("Patients & EMR")}><Users size={15} /> Browse patients</button></div>
   </>;
