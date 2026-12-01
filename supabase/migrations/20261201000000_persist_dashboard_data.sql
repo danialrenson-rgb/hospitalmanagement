@@ -1,3 +1,4 @@
+step by step
 alter table public.lab_orders
   add column if not exists payment_method text not null default 'Pay at reception';
 
