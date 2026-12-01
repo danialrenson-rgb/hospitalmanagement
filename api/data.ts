@@ -140,8 +140,11 @@ async function handleGet(request: Request): Promise<Response> {
   if (action === "health") {
     const checks = await Promise.all([
       client.from("patients").select("id").limit(0),
+      client.from("lab_orders").select("invoice").limit(0),
+      client.from("appointments").select("id").limit(0),
       client.from("doctors").select("id").limit(0),
       client.from("lab_services").select("id").limit(0),
+      client.from("hospital_settings").select("user_id").limit(0),
       client.from("expenses").select("id").limit(0),
       client.from("bed_wards").select("id").limit(0),
     ]);
