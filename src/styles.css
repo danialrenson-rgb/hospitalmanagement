@@ -169,6 +169,29 @@ kbd { border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; font:
 .quick-actions button { min-height: 30px; border: 1px solid rgba(150,169,188,.2); padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.35); border-radius: 9px; color: #68798a; font-size: 10px; cursor: pointer; }
 .quick-actions button:hover { color: #368bcf; border-color: rgba(106,184,255,.45); }
 .dark .quick-actions button { background: var(--card); border-color: var(--line); color: var(--muted); }
+.bed-occupancy-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 8px; }
+.bed-occupancy-summary > b { color: var(--ink); font-size: 19px; }
+.bed-occupancy-summary > b small, .bed-occupancy-summary > span { color: var(--muted); font-size: 9px; font-weight: 400; }
+.bed-ward-list, .expense-record-list { display: grid; }
+.bed-ward-row, .expense-record-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.bed-ward-row > span, .expense-record-row > span { min-width: 0; display: grid; gap: 3px; }
+.bed-ward-row b, .expense-record-row b { overflow: hidden; color: var(--ink); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.bed-ward-row small, .expense-record-row small { color: var(--muted); font-size: 9px; }
+.bed-ward-row > div { display: flex; gap: 8px; }
+.bed-ward-form { display: grid; gap: 8px; margin-top: 9px; padding-top: 10px; border-top: 1px solid var(--line); }
+.bed-ward-form .form-grid { gap: 8px; padding: 0; }
+.bed-ward-form .field, .expense-entry-form .field { gap: 4px; }
+.bed-ward-form .field > span, .expense-entry-form .field > span { font-size: 9px; }
+.bed-ward-form .field input, .expense-entry-form .field input { height: 32px; }
+.bed-ward-form .form-actions { margin-top: 0; }
+.expense-records-panel { margin-top: 14px; padding: 16px; }
+.expense-records-panel .panel-heading { align-items: center; margin-bottom: 10px; }
+.expense-entry-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.expense-entry-form .button { min-height: 32px; padding: 0 10px; font-size: 9px; }
+.expense-record-row { justify-content: flex-start; }
+.expense-record-row > span { flex: 1; }
+.expense-record-row > b { min-width: 95px; text-align: right; }
+.expense-record-row > button { margin-left: 6px; }
 .footer { max-width: 1440px; padding: 15px 5.2% 20px; margin: 0 auto; border-top: 1px solid rgba(146,164,184,.17); display: flex; align-items: center; justify-content: space-between; color: #8793a0; font-size: 10px; }
 .footer span:nth-child(2), .footer button { display: inline-flex; align-items: center; gap: 5px; }
 .footer span:nth-child(2) svg { color: #53b78e; }
@@ -961,5 +984,10 @@ table td { font-size: 13px; }
   .settings-logo-control { flex-wrap: wrap; margin-left: 0; }
   .settings-actions { align-items: flex-start; flex-direction: column; }
   .database-status-panel { padding: 18px; }
+  .expense-entry-form { grid-template-columns: 1fr 1fr; }
+  .expense-entry-form .button { grid-column: 1 / -1; }
+  .bed-ward-row { align-items: flex-start; }
+  .bed-ward-row > div { flex-direction: column; align-items: flex-end; gap: 3px; }
+  .expense-records-panel { padding: 13px; }
   .brand-name { max-width: 195px; }
 }

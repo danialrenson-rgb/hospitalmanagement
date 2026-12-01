@@ -270,14 +270,27 @@ async function handlePost(request: Request): Promise<Response> {
     const totalBeds = requiredNumber(ward, "totalBeds", 1, 100_000, true);
     const occupiedBeds = requiredNumber(ward, "occupiedBeds", 0, 100_000, true);
     if (occupiedBeds > totalBeds) throw apiError(400, "Occupied beds cannot exceed the ward capacity.");
-    const { data, error } = await client
-      .from("bed_wards")
-      .upsert({
+    const values = {
         name,
         total_beds: totalBeds,
         occupied_beds: occupiedBeds,
         updated_at: new Date().toISOString(),
-      }, { onConflict: "name" })
+    };
+    if (typeof ward.id === "string" && ward.id) {
+      const { data, error } = await client
+        .from("bed_wards")
+        .update(values)
+        .eq("id", requiredString(ward, "id", 100))
+        .select("*")
+        .maybeSingle();
+      if (error) databaseFailure(error);
+      if (!data) throw apiError(404, "Ward not found.");
+      return respond(data);
+    }
+
+    const { data, error } = await client
+      .from("bed_wards")
+      .upsert(values, { onConflict: "name" })
       .select("*")
       .single();
     if (error) databaseFailure(error);

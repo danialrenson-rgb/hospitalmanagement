@@ -54,7 +54,7 @@ Vercel Authentication is the access gate in this design, so users still sign in 
 
 ## Included workflows
 
-- **Dashboard:** patient, appointment, department, lab, and recorded-charge summaries are derived from saved Supabase records. Expenses and ward capacity/occupancy are saved in Supabase and can be added, updated, or removed from the dashboard.
+- **Dashboard:** patient, appointment, department, lab, and recorded-charge summaries are derived from saved Supabase records. Expenses can be added and removed; ward capacity and occupancy can be added, updated, and removed from the dashboard. Both are saved in Supabase.
 - **OPD appointments:** patient lookup uses saved patient records; doctors and fees come from Supabase. Appointments are saved and shown under **Doctor Scheduling**.
 - **Lab orders:** the searchable test catalog and rates come from Supabase. Orders, selected tests, payment method, and status updates are saved to Supabase.
 - **Lab records:** records load from Supabase. Search, filters, payment collection, status progression, pagination, and invoice download are available.
