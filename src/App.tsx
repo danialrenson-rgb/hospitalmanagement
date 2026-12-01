@@ -15,11 +15,14 @@ import type { Json } from "./database.types";
 import {
   checkDatabaseConnection, getHospitalSettings, getWorkspaceRecords, postDatabaseAction,
 } from "./supabase";
-import type { DoctorRecord, LabServiceRecord, SavedAppointment } from "./supabase";
+import type {
+  BedWardRecord, DoctorRecord, ExpenseRecord, LabServiceRecord, SavedAppointment,
+} from "./supabase";
 
 type Page = "Dashboard" | "Take New Appointment" | "Take Lab Order" | "Lab Order Records" | "Prescription" | "App Users" | "Master Data" | "Database Status" | "Patients & EMR" | "Doctor Scheduling" | "IPD & Bed Management" | "Billing & Invoicing" | "Pharmacy & Inventory" | "Reports & Analytics" | "Emergency & Casualty" | "Radiology & Imaging" | "Operation Theatre" | "Nurse Station" | "Blood Bank" | "Ambulance & Transport" | "HR & Payroll" | "Accounts & Finance" | "Notifications" | "Patient Portal" | "Queue Display" | "Audit & Security" | "Branches & Languages";
 type LabStatus = "Pending" | "Sample Collected" | "Completed";
 type PaymentStatus = "Paid" | "Unpaid" | "Due";
+type LabPaymentMethod = "Pay at reception" | "Cash" | "Credit card" | "Insurance / TPA";
 type LabOrderItem = { name: string; rate: number; quantity: number };
 
 type HospitalSettings = {
@@ -107,6 +110,7 @@ type LabOrder = {
   total: number;
   discount: number;
   items: LabOrderItem[];
+  paymentMethod: LabPaymentMethod;
   payment: PaymentStatus;
   status: LabStatus;
 };
@@ -147,6 +151,8 @@ const isLabStatus = (value: string): value is LabStatus =>
   value === "Pending" || value === "Sample Collected" || value === "Completed";
 const isPaymentStatus = (value: string): value is PaymentStatus =>
   value === "Paid" || value === "Unpaid" || value === "Due";
+const isLabPaymentMethod = (value: string): value is LabPaymentMethod =>
+  value === "Pay at reception" || value === "Cash" || value === "Credit card" || value === "Insurance / TPA";
 const isPatientStatus = (value: string): value is PatientStatus =>
   value === "In treatment" || value === "Admitted" || value === "Discharged" || value === "Scheduled";
 const parseLabOrderItems = (value: Json): LabOrderItem[] => {
@@ -198,6 +204,8 @@ function HospitalWorkspace() {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
   const [doctors, setDoctors] = useState<DoctorRecord[]>([]);
   const [labServices, setLabServices] = useState<LabServiceRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [bedWards, setBedWards] = useState<BedWardRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState("");
   const [patientSaving, setPatientSaving] = useState(false);
@@ -221,6 +229,8 @@ function HospitalWorkspace() {
     setPatients([]);
     setOrders([]);
     setAppointments([]);
+    setExpenses([]);
+    setBedWards([]);
     setRecordsLoading(true);
     setRecordsError("");
     void (async () => {
@@ -247,7 +257,7 @@ function HospitalWorkspace() {
           };
         }));
         setOrders(records.labOrders.map((order) => {
-          if (!isLabStatus(order.status) || !isPaymentStatus(order.payment)) {
+          if (!isLabStatus(order.status) || !isPaymentStatus(order.payment) || !isLabPaymentMethod(order.payment_method)) {
             throw new Error(`Unknown status for lab order ${order.invoice}`);
           }
           return {
@@ -258,6 +268,7 @@ function HospitalWorkspace() {
             total: Number(order.total),
             discount: Number(order.discount),
             items: parseLabOrderItems(order.items),
+            paymentMethod: order.payment_method,
             payment: order.payment,
             status: order.status,
           };
@@ -277,12 +288,16 @@ function HospitalWorkspace() {
         })));
         setDoctors(records.doctors);
         setLabServices(records.labServices);
+        setExpenses(records.expenses);
+        setBedWards(records.bedWards);
       } catch (error) {
         console.error("Could not load patient, lab, and appointment records from Supabase:", error);
         if (active) {
           setPatients([]);
           setOrders([]);
           setAppointments([]);
+          setExpenses([]);
+          setBedWards([]);
           setRecordsError("Could not load your saved patient, lab, and appointment records. Check that the Supabase tables and row-level security policies are configured.");
         }
       } finally {
@@ -445,6 +460,38 @@ function HospitalWorkspace() {
     await postDatabaseAction("delete-lab-service", { id });
     setLabServices((current) => current.filter((service) => service.id !== id));
   };
+  const addExpense = async (expense: Pick<ExpenseRecord, "description" | "category" | "amount" | "spent_on">) => {
+    const savedExpense = await postDatabaseAction<ExpenseRecord>("create-expense", {
+      expense: {
+        ...expense,
+        spentOn: expense.spent_on,
+      },
+    });
+    setExpenses((current) => [savedExpense, ...current]);
+    showNotice("Expense saved to Supabase.");
+  };
+  const deleteExpense = async (id: string) => {
+    await postDatabaseAction("delete-expense", { id });
+    setExpenses((current) => current.filter((expense) => expense.id !== id));
+    showNotice("Expense deleted from Supabase.");
+  };
+  const saveBedWard = async (ward: Pick<BedWardRecord, "name" | "total_beds" | "occupied_beds">) => {
+    const savedWard = await postDatabaseAction<BedWardRecord>("save-bed-ward", {
+      ward: {
+        name: ward.name,
+        totalBeds: ward.total_beds,
+        occupiedBeds: ward.occupied_beds,
+      },
+    });
+    setBedWards((current) => [...current.filter((item) => item.id !== savedWard.id), savedWard]
+      .sort((a, b) => a.name.localeCompare(b.name)));
+    showNotice("Ward capacity saved to Supabase.");
+  };
+  const deleteBedWard = async (id: string) => {
+    await postDatabaseAction("delete-bed-ward", { id });
+    setBedWards((current) => current.filter((ward) => ward.id !== id));
+    showNotice("Ward removed from Supabase.");
+  };
   const saveHospitalSettings = async (settings: HospitalSettings) => {
     setSettingsSaving(true);
     setSettingsError("");
@@ -527,7 +574,7 @@ function HospitalWorkspace() {
         <main className="main-content">
         <AnimatePresence mode="wait">
           <motion.div key={page} className="page-transition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
-            {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} appointments={appointments} loading={recordsLoading} />}
+            {page === "Dashboard" && <DashboardPage range={selectedRange} setRange={setSelectedRange} changePage={changePage} orders={orders} patients={patients} appointments={appointments} expenses={expenses} bedWards={bedWards} onAddExpense={addExpense} onDeleteExpense={deleteExpense} onSaveBedWard={saveBedWard} onDeleteBedWard={deleteBedWard} loading={recordsLoading} error={recordsError} />}
             {page === "Patients & EMR" && <PatientDirectory patients={patients} doctors={doctors} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
             {page === "Take New Appointment" && <AppointmentPage patients={patients} appointments={appointments} doctors={doctors} onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}

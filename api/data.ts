@@ -263,18 +263,21 @@ async function handlePost(request: Request): Promise<Response> {
   if (action === "save-bed-ward") {
     if (!isRecord(body.ward)) throw apiError(400, "Invalid ward.");
     const ward = body.ward;
+    const name = requiredString(ward, "name", 120);
+    const totalBeds = requiredNumber(ward, "totalBeds", 1, 100_000, true);
+    const occupiedBeds = requiredNumber(ward, "occupiedBeds", 0, 100_000, true);
+    if (occupiedBeds > totalBeds) throw apiError(400, "Occupied beds cannot exceed the ward capacity.");
     const { data, error } = await client
       .from("bed_wards")
       .upsert({
-        name: requiredString(ward, "name", 120),
-        total_beds: requiredNumber(ward, "totalBeds", 1, 100_000, true),
-        occupied_beds: requiredNumber(ward, "occupiedBeds", 0, 100_000, true),
+        name,
+        total_beds: totalBeds,
+        occupied_beds: occupiedBeds,
         updated_at: new Date().toISOString(),
       }, { onConflict: "name" })
       .select("*")
       .single();
     if (error) databaseFailure(error);
-    if (data.occupied_beds > data.total_beds) throw apiError(400, "Occupied beds cannot exceed the ward capacity.");
     return respond(data);
   }
 
