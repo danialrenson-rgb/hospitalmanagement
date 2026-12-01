@@ -262,7 +262,6 @@ export type Database = {
           total_beds?: number;
           occupied_beds?: number;
           updated_at?: string;
-          updated_at?: string;
         };
         Relationships: [];
       };
