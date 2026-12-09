@@ -1,6 +1,7 @@
-import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../src/database.types";
+
+export const config = { runtime: "edge" };
 
 type ApiError = { status: number; message: string };
 
@@ -28,7 +29,10 @@ function isServerKey(value: string): boolean {
   const payload = value.split(".")[1];
   if (!payload) return false;
   try {
-    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const decoded = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+    const claims: unknown = JSON.parse(new TextDecoder().decode(decoded));
     return isRecord(claims) && claims.role === "service_role";
   } catch {
     return false;
@@ -474,18 +478,16 @@ async function handlePost(request: Request): Promise<Response> {
   throw apiError(404, "Unknown API action.");
 }
 
-export default {
-  async fetch(request: Request): Promise<Response> {
-    try {
-      if (request.method === "GET") return await handleGet(request);
-      if (request.method === "POST") return await handlePost(request);
-      return respond({ error: "Method not allowed." }, 405);
-    } catch (error) {
-      if (isRecord(error) && typeof error.status === "number" && typeof error.message === "string") {
-        return respond({ error: error.message }, error.status);
-      }
-      console.error("Unexpected protected API error.");
-      return respond({ error: "The server could not complete the request." }, 500);
+export default async function handler(request: Request): Promise<Response> {
+  try {
+    if (request.method === "GET") return await handleGet(request);
+    if (request.method === "POST") return await handlePost(request);
+    return respond({ error: "Method not allowed." }, 405);
+  } catch (error) {
+    if (isRecord(error) && typeof error.status === "number" && typeof error.message === "string") {
+      return respond({ error: error.message }, error.status);
     }
-  },
-};
+    console.error("Unexpected protected API error.");
+    return respond({ error: "The server could not complete the request." }, 500);
+  }
+}

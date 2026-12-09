@@ -4,27 +4,21 @@ A responsive React + TypeScript hospital operations workspace backed by Supabase
 
 ## Run locally
 
-Requirements: Node.js 20 or newer, npm, and a Supabase project.
+Requirements: Node.js 20 or newer, npm, the Vercel CLI, and a Supabase project.
 
 ```powershell
 npm.cmd install
 ```
 
-Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as server-side environment variables in Vercel. Never prefix the service key with `VITE_` or put it in browser code. Apply every SQL migration in `supabase/migrations/` in filename order before deploying.
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as server-side environment variables in Vercel or in `.env.local` for local development. Never prefix the service key with `VITE_` or put it in browser code. Apply every SQL migration in `supabase/migrations/` in filename order before deploying.
 
-Run the frontend locally:
+Run the app and its protected database API locally on port 8080:
 
 ```powershell
 npm.cmd run dev
 ```
 
-The Vite dev server serves the UI only. The protected data API runs as a Vercel Function. For local end-to-end testing, link the project and pull its environment, then use Vercel's dev server:
-
-```powershell
-npx vercel link
-npx vercel env pull .env.local
-npx vercel dev
-```
+The Vercel development server serves both the Vite UI and the `/api/data` function. If the project is not linked yet, run `npx vercel link` first. Ensure `.env.local` contains server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` values.
 
 Keep the local server bound to your machine and never expose a server-role key through a `VITE_` variable.
 
