@@ -579,7 +579,7 @@ function HospitalWorkspace() {
             {page === "Patients & EMR" && <PatientDirectory patients={patients} doctors={doctors} onCreatePatient={addPatient} saving={patientSaving} onDeletePatient={deletePatient} onNewAppointment={() => changePage("Take New Appointment")} loading={recordsLoading} error={recordsError} />}
             {page === "Take New Appointment" && <AppointmentPage patients={patients} appointments={appointments} doctors={doctors} onSubmit={addAppointment} saving={appointmentSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Doctor Scheduling" && <AppointmentRecordsPage appointments={appointments} loading={recordsLoading} error={recordsError} changePage={changePage} />}
-            {page === "Take Lab Order" && <LabOrderPage services={labServices} onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
+            {page === "Take Lab Order" && <LabOrderPage patients={patients} services={labServices} onSubmit={addOrder} saving={orderSaving} loading={recordsLoading} error={recordsError} />}
             {page === "Lab Order Records" && <LabRecordsPage orders={orders} onUpdateOrder={updateOrder} search={search} setSearch={setSearch} showNotice={showNotice} changePage={changePage} loading={recordsLoading} error={recordsError} />}
             {page === "Master Data" && <>
               <HospitalSettingsPage settings={hospitalSettings} onSave={saveHospitalSettings} showNotice={showNotice} saving={settingsSaving} loading={settingsLoading} error={settingsError} />
@@ -1129,7 +1129,8 @@ function AppointmentRecordsPage({ appointments, loading, error, changePage }: {
   </>;
 }
 
-function LabOrderPage({ services, onSubmit, saving, loading, error }: {
+function LabOrderPage({ patients, services, onSubmit, saving, loading, error }: {
+  patients: PatientRecord[];
   services: LabServiceRecord[];
   onSubmit: (order: LabOrder) => Promise<void>;
   saving: boolean;
@@ -1137,6 +1138,7 @@ function LabOrderPage({ services, onSubmit, saving, loading, error }: {
   error: string;
 }) {
   const [source, setSource] = useState("New Patient");
+  const [selectedPatientId, setSelectedPatientId] = useState("");
   const [category, setCategory] = useState("All services");
   const [query, setQuery] = useState("");
   const [patient, setPatient] = useState("");
@@ -1160,7 +1162,20 @@ function LabOrderPage({ services, onSubmit, saving, loading, error }: {
       {error && <p className="settings-error" role="alert">{error}</p>}
       <section className="panel form-panel">
         <div className="form-section-title"><span className="step-number">01</span><div><h3>Patient & order source</h3><p>Choose where this lab order is coming from.</p></div></div>
-        <div className="source-options">{["New Patient", "Old Patient", "Prescription Patient"].map((item) => <button key={item} onClick={() => setSource(item)} className={source === item ? "source-active" : ""}><span className="radio-dot" />{item}</button>)}</div>
+        <div className="source-options">{["New Patient", "Old Patient", "Prescription Patient"].map((item) => <button key={item} onClick={() => {
+          setSource(item);
+          if (item === "New Patient") {
+            setSelectedPatientId("");
+            setPatient("");
+            setPhone("");
+          }
+        }} className={source === item ? "source-active" : ""}><span className="radio-dot" />{item}</button>)}</div>
+        {source === "Old Patient" && <label className="field prescription-search"><span>Select saved patient <b className="required">*</b></span><select required value={selectedPatientId} disabled={loading} onChange={(event) => {
+          const selectedPatient = patients.find((record) => record.id === event.target.value);
+          setSelectedPatientId(event.target.value);
+          setPatient(selectedPatient?.name ?? "");
+          setPhone(selectedPatient?.phone ?? "");
+        }}><option value="">{loading ? "Loading saved patients…" : "Choose a patient"}</option>{patients.map((record) => <option key={record.id} value={record.id}>{record.name} · {record.id}</option>)}</select>{!loading && patients.length === 0 && <small className="field-hint">No saved patients are available. Register a patient first.</small>}</label>}
         {source === "Prescription Patient" && <label className="field prescription-search"><span>Search prescription</span><div className="search-input"><Search size={16} /><input placeholder="Search by prescription number or patient..." value={query} onChange={(event) => setQuery(event.target.value)} /></div></label>}
         <div className="form-grid patient-order-grid">
           <label className="field"><span>Patient name <b className="required">*</b></span><input value={patient} onChange={(event) => setPatient(event.target.value)} placeholder="Enter patient's full name" /></label>
@@ -1179,7 +1194,7 @@ function LabOrderPage({ services, onSubmit, saving, loading, error }: {
         <div className="cart-list">{cart.length === 0 ? <div className="cart-empty"><span><ClipboardList size={20} /></span><b>No tests added yet</b><small>Choose a service to add it to this order.</small></div> : cart.map((item) => <div className="cart-item" key={item.name}><div><b>{item.name}</b><small>{money(item.rate)} each</small></div><div className="quantity-control"><button aria-label={`Remove one ${item.name}`} onClick={() => setQuantity(item.name, item.quantity - 1)}>−</button><span>{item.quantity}</span><button aria-label={`Add one ${item.name}`} onClick={() => setQuantity(item.name, item.quantity + 1)}>+</button></div><b className="cart-price">{money(item.rate * item.quantity)}</b></div>)}</div>
         <div className="summary-totals"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><label><span>Discount</span><div className="discount-field"><span>$</span><input type="number" min="0" max={subtotal} value={discount || ""} onChange={(event) => setDiscount(Math.min(subtotal, Number(event.target.value)))} placeholder="0.00" /></div></label><div className="total-line"><span>Total payable</span><b>{money(total)}</b></div></div>
         <label className="field payment-field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => { if (isLabPaymentMethod(event.target.value)) setPaymentMethod(event.target.value); }}><option>Pay at reception</option><option>Cash</option><option>Credit card</option><option>Insurance / TPA</option></select></label>
-        <button className="button button-primary full-button" disabled={saving || loading || !cart.length || !patient.trim() || phone.replace(/\D/g, "").length < 10} onClick={() => void onSubmit({ invoice: `INV-${Date.now().toString(36).toUpperCase()}`, date: todayInput, patient: patient.trim(), phone: phone.trim(), total, discount, items: cart, paymentMethod, payment: paymentMethod === "Pay at reception" ? "Unpaid" : "Paid", status: "Pending" })}><ClipboardList size={16} /> {loading ? "Loading saved records…" : saving ? "Saving invoice…" : "Generate invoice"}</button>
+        <button className="button button-primary full-button" disabled={saving || loading || !cart.length || !patient.trim() || phone.replace(/\D/g, "").length < 10 || (source === "Old Patient" && !selectedPatientId)} onClick={() => void onSubmit({ invoice: `INV-${Date.now().toString(36).toUpperCase()}`, date: todayInput, patient: patient.trim(), phone: phone.trim(), total, discount, items: cart, paymentMethod, payment: paymentMethod === "Pay at reception" ? "Unpaid" : "Paid", status: "Pending" })}><ClipboardList size={16} /> {loading ? "Loading saved records…" : saving ? "Saving invoice…" : "Generate invoice"}</button>
         <small className="invoice-note"><ShieldCheck size={13} /> This invoice will be saved to your Supabase account.</small>
       </section>
     </aside>
